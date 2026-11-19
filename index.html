@@ -191,6 +191,8 @@ td code{white-space:nowrap}
       <button data-p="ch3">Ch 3 · Loops &amp; Memory</button>
       <button data-p="ch4">Ch 4 · Pointers</button>
       <button data-p="ch5">Ch 5 · Arrays &amp; Strings</button>
+      <button data-p="ch6">Ch 6 · Modules &amp; ADTs</button>
+      <button data-p="ch7">Ch 7 · Efficiency</button>
       <button data-p="sheet">Cheat Sheet</button>
       <button data-p="remind">Don't Forget</button>
       <button data-p="log">Mistakes Log</button>
@@ -220,14 +222,17 @@ td code{white-space:nowrap}
   <div class="callout intuition"><span class="tag">The one picture to keep in your head</span>
   A C program is in a <b>state</b> at every instant: the current <b>program location</b> plus the contents of <b>memory</b> (read-only data, global data, and one stack frame per active function call). Every statement either changes memory (assignment, <code>scanf</code>, mutation through a pointer), changes the location (<code>if</code>, loops, calls, <code>return</code>), or changes the outside world (<code>printf</code>). If you can say what each line does to that state, you can answer any trace question.</div>
 
-  <h3>The five chapters</h3>
+  <h3>The chapters</h3>
+  <p>Chapters 1 to 5 are the midterm material. <b>Chapters 6 and 7 are the separate later quiz</b> on modules, abstract data types and running-time efficiency; their tabs work exactly like the others (teaching cards, a quiz, practice problems).</p>
   <div class="tbl-wrap"><table>
-    <tr><th>Chapter</th><th>What it adds</th><th>How it shows up on the midterm</th></tr>
+    <tr><th>Chapter</th><th>What it adds</th><th>How it shows up on the exam</th></tr>
     <tr><td>1 · Introductory C</td><td>syntax, functions, static types, asserts, if/else, the three kinds of recursion</td><td>operator and literal blanks, write a prototype, recursive function with the full design recipe, accumulator trace table</td></tr>
     <tr><td>2 · Imperative &amp; I/O</td><td>printf/scanf, side effects and how to document them, variables, mutation, scope, testing harnesses</td><td>output prediction, <code>requires</code>/<code>effects</code> lines, a harness in <code>main</code>, what <code>scanf</code> returns</td></tr>
     <tr><td>3 · Loops &amp; Memory</td><td>while/do/for, sizeof and limits, char and ASCII, structs, memory sections, stack frames</td><td>loop output with <code>break</code>/<code>continue</code>, call-stack order, memory snapshots, a loop function plus harness</td></tr>
     <tr><td>4 · Pointers</td><td><code>&amp;</code> and <code>*</code>, aliasing, emulated pass by reference, <code>const</code> pointers, function pointers</td><td>fill-in with <code>&amp;a</code>/<code>&amp;b</code>, "what is <code>*u</code> now", a function that outputs through pointers plus tests, frames with <code>addr_1</code></td></tr>
     <tr><td>5 · Arrays &amp; Strings</td><td>arrays, decay, pointer arithmetic, null-terminated strings, literals, buffer rules</td><td><code>p2 - p1</code>, invalid definitions, write array and string functions correctly, <code>strcmp</code>/<code>strlen</code> rules</td></tr>
+    <tr><td>6 · Modules &amp; ADTs <span class="kbd">quiz</span></td><td>modules (interface/implementation), declaration vs definition, <code>static</code>/<code>extern</code> scope, information hiding, opaque vs transparent structs, abstract data types</td><td>declaration vs definition, interface vs implementation, cohesion vs coupling, write a small module and a test client, identify ADT operations</td></tr>
+    <tr><td>7 · Efficiency <span class="kbd">quiz</span></td><td>counting operations, worst case, Big-O orders and arithmetic, iterative and recurrence analysis, sorting and searching, library-function times</td><td>"what is the order of this code", recurrence-relation lookups, sorting/searching orders, analyze a loop or a recursion</td></tr>
   </table></div>
 
   <h3>How to use this guide</h3>
@@ -2892,6 +2897,609 @@ void aos_function(char *aos[], int len) {   // pass the length, as with every ar
 </section>
 
 
+<section class="panel" id="ch6">
+  <span class="pill">CHAPTER 6</span>
+  <h1 style="margin:.3rem 0">Modularization and Abstract Data Types</h1>
+  <p class="lead">A <b>module</b> is a collection of related functions that one file <i>provides</i> for other files to use. Up to now every program lived in one file; real programs are split into modules so code can be re-used, maintained and understood a piece at a time. This chapter and the next are a <b>separate quiz</b>, not the midterm (which covered Chapters 1 to 5). The primary goal the course states is simply: <b>be able to write a module</b> — an interface file, an implementation file, and a test client — so the practice problems below ask you to do exactly that, by hand.</p>
+
+  <div class="callout intuition"><span class="tag">The one picture to keep in your head</span>
+  A module is an <b>AA battery</b>. The interface is the shape of the battery and the <b>+</b>/<b>−</b> ends: everything a device needs to use it. The implementation is the chemistry inside: the device neither sees it nor cares, and the manufacturer can change it freely. A <b>client</b> is any file that uses the battery. In C, the "shape" is a header file (<code>.h</code>) full of declarations and documentation, and the "chemistry" is a source file (<code>.c</code>) full of definitions the client never has to read.</div>
+
+  <!-- ============ 6.1 ============ -->
+  <h3 id="c6-why">6.1 Why modularize: the three advantages</h3>
+  <p>You already met an elementary form of modularization: <b>helper functions</b> that help many other functions. A module is the same idea one level up — a <b>helper module</b> that provides a group of functions sharing a common purpose. There are exactly three advantages the course expects you to <b>explain and demonstrate</b>:</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Advantage</th><th>What it means</th><th>Demonstrate it by saying…</th></tr>
+    <tr><td><b>Re-usability</b></td><td>one good module can be used by many different clients (programs)</td><td>"the <code>prime</code> module can be included by any program that needs <code>is_prime</code>, without copying code"</td></tr>
+    <tr><td><b>Maintainability</b></td><td>a bug or a better algorithm means changing <b>only</b> that one module; it is easier to test and debug one module than a whole program</td><td>"if <code>is_prime</code> is buggy, I fix <code>prime.c</code> and every client improves, with no change to the clients"</td></tr>
+    <tr><td><b>Abstraction</b></td><td>a client needs to understand <b>what</b> a module provides, not <b>how</b> it works</td><td>"a client calls <code>is_fun(n)</code> without knowing what makes a number fun"</td></tr>
+  </table></div>
+  <div class="callout intuition"><span class="tag">Understand it this way</span> Modularization is also called <b>Separation of Concerns</b>. Each module worries about one concern; the client worries about using it, not building it. This is why large programs (the Racket 8.11 source is hundreds of thousands of lines across a thousand files) are even possible to write.</div>
+
+  <!-- ============ 6.2 ============ -->
+  <h3 id="c6-files">6.2 Modules, files, clients and building</h3>
+  <div class="card def"><span class="tag">Definition — module vs file</span>
+  A <b>file</b> is just a file of code. A file is a <b>module</b> only if it <b>provides functions for use outside of the file</b>. In this course (and most of the real world) each module is stored in its own pair of files, but "file" and "module" are not synonyms: the distinction is whether the file offers something to others.</div>
+  <div class="card def"><span class="tag">Definition — client</span>
+  A <b>client</b> is a file that <b>uses</b> (requires) the functions a module provides. Think of the client as a stranger: it should be able to use your module from the interface alone. A module can itself be a client of other modules. The one file that is only ever a client — never provided to anything — is the <b>root</b>, the file that defines <code>main</code> and is "run".</div>
+  <div class="callout pitfall"><span class="tag">Watch out — the dependency graph has no cycles</span> If module A uses B and B uses A, that is a <b>cycle</b>, and it is not allowed: the module dependency graph must be acyclic, with a single root. Two modules calling back and forth is a design error.</div>
+  <div class="card def"><span class="tag">Rule — compiling and linking a multi-file program</span>
+  C turns each source file (<code>.c</code>) into a machine-code file (<code>.o</code>) by <b>compiling</b> it. To make one runnable program the machine-code files are then combined by <b>linking</b>. So a program can be built from several sources and/or pre-compiled objects, for example <code>main.c</code>, <code>module1.c</code>, <code>module2.c</code> and <code>module3.o</code> linked together. Two hard rules follow:
+  <ul>
+    <li><b>A module contains no <code>main</code>.</b> <code>main</code> belongs to the root client only.</li>
+    <li><b>A program has exactly one <code>main</code>.</b> Whichever file defines <code>main</code> is "the main file"; you cannot have two.</li>
+  </ul></div>
+
+  <!-- ============ 6.3 ============ -->
+  <h3 id="c6-interface">6.3 Interface vs implementation</h3>
+  <div class="card def"><span class="tag">Definition — interface and implementation</span>
+  The <b>interface</b> is the list of what the module provides, <b>with documentation</b>: an overall description of the module, a <b>declaration</b> for each provided function or global constant, and a purpose for each. It is everything a client needs. The <b>implementation</b> is the actual code — the function <b>definitions</b>. The client needs the interface and never needs to see the implementation.</div>
+  <div class="card def"><span class="tag">Definition — declaration vs definition (know this cold)</span>
+  A <b>declaration</b> introduces a name and its type so the compiler can check uses of it; it reserves no storage and runs no code, and the same thing may be declared <b>many times</b>. A <b>definition</b> actually creates the thing (the function body, or the variable with its storage and value) and may appear <b>only once</b> in the whole program.
+  <pre class="code"><code class="language-c">bool is_prime(int n);        // DECLARATION: type only, ends with ;  (may repeat)
+
+bool is_prime(int n) {       // DEFINITION: has a body  (exactly once)
+  // ...
+  return true;
+}</code></pre></div>
+  <div class="card formula"><span class="tag">A complete module: interface + implementation + client</span>
+<pre class="mem">// prime.h  (INTERFACE)                 | // prime.c  (IMPLEMENTATION)
+#include &lt;stdbool.h&gt;                     | #include "prime.h"
+                                        |
+// is_prime(n) determines if n is prime | // see prime.h for details
+// examples: is_prime(2) =&gt; true        | bool is_prime(int n) {
+//           is_prime(15) =&gt; false      |   // ... real algorithm ...
+bool is_prime(int n);                   |   return n &gt;= 2 /* && ... */;
+                                        | }</pre>
+<pre class="code"><code class="language-c">// main.c  (CLIENT / root)
+#include &lt;stdio.h&gt;
+#include "prime.h"              // inserts the declaration, so is_prime is in scope
+
+int main(void) {
+  for (int i = 0; i &lt; 100; ++i) {
+    if (is_prime(i)) {
+      printf("%d ", i);
+    }
+  }
+  printf("\n");
+}</code></pre></div>
+  <div class="card def"><span class="tag">Rule — <code>#include</code></span>
+  <code>#include</code> is a <b>preprocessor directive</b>: just before compiling, it <b>inserts the named file's contents</b> in its place (it does not save this change). Without it, calling a module function gives the old <b>implicit declaration</b> warning, because the function is not in scope.
+  <ul>
+    <li><b>Angle brackets</b> <code>&lt;stdio.h&gt;</code> for <b>standard</b> modules (libraries); <b>quotes</b> <code>"prime.h"</code> for modules <b>you</b> wrote.</li>
+    <li>Put all <code>#include</code> directives at the <b>top</b> of the file.</li>
+    <li>An implementation should <code>#include</code> its own interface (<code>prime.c</code> includes <code>prime.h</code>). This is good style: it makes the compiler catch any mismatch between the declaration and the definition.</li>
+    <li>Only include a header you actually need. If <code>prime.h</code> uses <code>bool</code> it must include <code>&lt;stdbool.h&gt;</code>; if it only uses <code>int</code> it may need to include nothing.</li>
+  </ul></div>
+  <div class="callout pitfall"><span class="tag">Watch out — the implementation refers readers to the interface</span> The function is fully documented in <code>prime.h</code> for the client. In <code>prime.c</code> you do not repeat the documentation; a one-line comment <code>// see prime.h for details</code> is the expected style.</div>
+
+  <!-- ============ 6.4 ============ -->
+  <h3 id="c6-scope">6.4 Globals in modules, <code>extern</code>, and scope</h3>
+  <div class="card def"><span class="tag">Rule — providing a global constant with <code>extern</code></span>
+  A function is provided by <b>defining</b> it in the <code>.c</code> and <b>declaring</b> it in the <code>.h</code>. A global variable or constant works the same way, but you declare it with the <b>extern</b> keyword — "defined somewhere else" (in the <code>.c</code>, not the <code>.h</code>). An <code>extern</code> declaration gives <b>no initializer</b> and <b>no array size</b>.
+  <pre class="code"><code class="language-c">// mersenne.c  (definitions — exactly once)
+const int mersenne[8] = {3, 7, 31, 127, 8191, 131071, 524287, 2147483647};
+const int mersenne_count = 8;
+
+// mersenne.h  (declarations — extern, no value, no size)
+extern const int mersenne[];
+extern const int mersenne_count;</code></pre></div>
+  <div class="card def"><span class="tag">Definition — three kinds of scope</span>
+  <ul>
+    <li><b>local (block) scope:</b> an identifier defined inside a function or block is visible only in that block.</li>
+    <li><b>program scope (the default for globals):</b> a global identifier is accessible to <b>any file</b> in the program, as long as that file declares it.</li>
+    <li><b>module scope:</b> prefix a global's definition with <b>static</b> and it is accessible only inside <b>its own file</b>. Do <b>not</b> also declare it in the <code>.h</code>.</li>
+  </ul>
+  "Global scope" covers both program and module scope.</div>
+  <div class="grid2">
+  <div class="card formula"><span class="tag">static = module-private</span>
+<pre class="code"><code class="language-c">// program scope: declare in the .h
+int prog_func(int x);
+int prog_var = 42;
+
+// module scope: keep it private
+static int mod_func(int x) {
+  return x + 1;
+}
+static int mod_var = 23;</code></pre>
+  <p style="font-size:.9rem">Use <code>static</code> to hide a helper or a variable the client has no business touching.</p></div>
+  <div class="card def"><span class="tag">Two traps about <code>static</code></span>
+  <ul style="font-size:.93rem">
+    <li><b><code>static</code> is unrelated to static typing.</b> The keyword is overloaded; a name like <code>private</code> would have been clearer. Here it means "module scope".</li>
+    <li><b>Program-scope names are shared across the whole program.</b> If any module uses an identifier at program scope, <b>no other file</b> (including <code>main.c</code>) may use that same identifier at global scope — it is "used up". This is a reason to make anything not meant for clients <code>static</code>.</li>
+  </ul></div>
+  </div>
+  <div class="callout pitfall"><span class="tag">Watch out — scope is not memory</span> Every global variable from <b>every</b> file is in <b>memory</b> (created and initialized) before <code>main</code> runs, even one defined later in the file or declared only lower down. Being in memory is <b>not</b> the same as being in <b>scope</b>: a global is only in scope after its declaration. A variable can exist, hold its value, and still be unusable by name because it has not been declared yet at that point.</div>
+
+  <!-- ============ 6.5 ============ -->
+  <h3 id="c6-design">6.5 Interface design and information hiding</h3>
+  <div class="card def"><span class="tag">Definition — cohesion and coupling</span>
+  A good interface has <b>high cohesion</b> and <b>low coupling</b>.
+  <ul>
+    <li><b>High cohesion:</b> all the interface functions are related and work toward one common goal. A module whose functions have nothing to do with each other is poorly designed.</li>
+    <li><b>Low coupling:</b> there is as little interaction between modules as possible. You cannot eliminate interaction entirely, but you minimize it.</li>
+  </ul></div>
+  <div class="card def"><span class="tag">Definition — information hiding (safety and flexibility)</span>
+  <b>Information hiding</b> designs the interface to hide implementation details from the client. Its two advantages:
+  <ul>
+    <li><b>Safety:</b> the client cannot tamper with the module's data (even by accident); the only way in is through the interface. You protect the client from itself.</li>
+    <li><b>Flexibility:</b> because the client depends only on the interface, you can change the implementation later and the client never notices.</li>
+  </ul>
+  In C you hide <b>code</b> by shipping a compiled <code>.o</code> file instead of the <code>.c</code> (this is what the <code>cs136</code> module does). Hiding <b>data</b> is harder — a determined client could reach a known address — but <b>opaque structures</b> are good enough for a friendly client.</div>
+  <div class="grid2">
+  <div class="card def"><span class="tag">Transparent structure</span>
+  The full <code>struct</code> definition is in the <b>interface</b> (<code>.h</code>). The client can <b>define</b> a variable of that type and read or write its fields directly. Convenient, but no safety and no flexibility: the client now depends on the fields.
+<pre class="code"><code class="language-c">// posn.h
+struct posn {
+  int x;
+  int y;
+};</code></pre></div>
+  <div class="card def"><span class="tag">Opaque structure</span>
+  The interface has only an <b>incomplete declaration</b> — the struct is named but has <b>no fields</b>. The client can hold a <b>pointer</b> to it but cannot create an instance or see any field, so the module must supply create/destroy functions (which need dynamic memory, covered later).
+<pre class="code"><code class="language-c">// stopwatch.h
+struct stopwatch;   // incomplete: no { } fields
+
+struct stopwatch *stopwatch_create(void);
+void stopwatch_destroy(struct stopwatch *sw);</code></pre></div>
+  </div>
+  <div class="callout example"><span class="tag">Worked example — stopwatch: safety now, flexibility later</span>
+  A stopwatch module tracks race times; clients must not tamper with them (<b>safety</b>), so the interface declares <code>struct stopwatch</code> incompletely and provides <code>stopwatch_get_seconds</code>, <code>stopwatch_add_time</code>, and so on. Version 1 stores the time as two fields, <code>sec</code> and <code>min</code>. Version 2 stores a single <code>seconds</code> field instead. Because the struct was hidden, the client file is <b>byte-for-byte identical</b> between the two versions (<b>flexibility / maintainability</b>): nothing the client wrote can depend on fields it was never allowed to see.</div>
+  <div class="card def"><span class="tag">Rule — the test client</span>
+  For every module, write a separate <b>test client</b>: a file whose <code>main</code> uses <code>assert</code> to check the provided functions. The implementation file must <b>not</b> contain <code>main</code>. Some tests are "white box" (they need to see inside, e.g. a <code>static</code> helper); those cannot be checked from a client, so the module may provide a <code>test_module_name</code> function instead.
+  <pre class="code"><code class="language-c">// test-prime.c
+#include &lt;assert.h&gt;
+#include "prime.h"
+
+int main(void) {
+  assert(is_prime(13));
+  assert(!is_prime(42));
+  assert(!is_prime(1));
+}</code></pre></div>
+  <div class="callout pitfall"><span class="tag">Watch out — the include rule changes here</span> From Section 6 onward you may <b>not</b> use <code>cs136.h</code> on assignments. Instead use <code>cs136-trace.h</code> for the trace functions and <code>#include</code> the specific standard modules you need (<code>&lt;assert.h&gt;</code>, <code>&lt;stdio.h&gt;</code>, <code>&lt;stdbool.h&gt;</code>, …). <code>cs136.h</code> was itself a module that pulled in <code>&lt;assert.h&gt;</code>, <code>&lt;limits.h&gt;</code>, <code>&lt;stdbool.h&gt;</code>, <code>&lt;stdio.h&gt;</code> and <code>&lt;stdlib.h&gt;</code> and added <code>read_int</code>/<code>trace_int</code>. (Note: <code>#define NAME 42</code> does a literal search-and-replace; CS 136 prefers a <code>const</code> and does not use <code>#define</code>.)</div>
+
+  <!-- ============ 6.6 ============ -->
+  <h3 id="c6-adts">6.6 Abstract Data Types</h3>
+  <div class="card def"><span class="tag">Definition — ADT vs data structure</span>
+  An <b>Abstract Data Type (ADT)</b> is a mathematical model for storing and accessing data through a set of <b>operations</b>. In practice it is a module that lets the client touch the data <b>only</b> through its interface operations, with the underlying structure hidden. The subtle distinction:
+  <ul>
+    <li>A <b>data structure</b>: the client knows how the data is laid out and may access it directly.</li>
+    <li>An <b>ADT</b>: the client does <b>not</b> know the layout and can act only through the operations. (Confusingly, an ADT is <i>implemented with</i> a data structure.)</li>
+  </ul>
+  The same ADT can be implemented different ways — a dictionary as an association list or as a binary search tree — and the client cannot tell which.</div>
+  <div class="tbl-wrap"><table>
+    <tr><th>Collection ADT</th><th>Order rule</th><th>Typical operations</th></tr>
+    <tr><td><b>Dictionary</b> (map / symbol table)</td><td>unique keys → values</td><td><code>lookup</code>, <code>insert</code>, <code>remove</code></td></tr>
+    <tr><td><b>Stack</b></td><td><b>LIFO</b> (last in, first out)</td><td><code>push</code>, <code>pop</code>, <code>top</code>, <code>is_empty</code></td></tr>
+    <tr><td><b>Queue</b></td><td><b>FIFO</b> (first in, first out)</td><td><code>add_back</code>, <code>remove_front</code>, <code>front</code>, <code>is_empty</code></td></tr>
+    <tr><td><b>Sequence</b></td><td>by position</td><td><code>item_at</code>, <code>insert_at</code>, <code>remove_at</code>, <code>length</code></td></tr>
+    <tr><td><b>Set</b></td><td>unordered, unique</td><td><code>add</code>, <code>remove</code>, <code>length</code>, <code>member</code></td></tr>
+  </table></div>
+  <div class="callout intuition"><span class="tag">Understand it this way</span> A <b>stack</b> is a stack of books — you push onto the top and pop off the top, and only the top is reachable (browser "back", editor "undo"). A <b>queue</b> is a line-up — new items join the back, items leave the front (print jobs, order pick-up). "LIFO" and "FIFO" are the two words most likely to be on the quiz.</div>
+  <div class="card formula"><span class="tag">Fixed-size Stack ADT of <code>int</code> (interface)</span>
+<pre class="code"><code class="language-c">// stack.h
+#include &lt;stdbool.h&gt;
+
+struct stack {
+  int len;          // how many items are on the stack now
+  int maxlen;       // the maximum (here, 100)
+  int data[100];    // oversized array: length must be a compile-time constant
+};
+
+void stack_init(struct stack *s);                  // len = 0, maxlen = 100
+bool stack_is_empty(const struct stack *s);
+int  stack_top(const struct stack *s);             // requires: not empty
+int  stack_pop(struct stack *s);                   // requires: not empty
+void stack_push(int v, struct stack *s);           // requires: not full</code></pre></div>
+  <div class="card formula"><span class="tag">Fixed-size Stack ADT (implementation sketch)</span>
+<pre class="code"><code class="language-c">// stack.c
+#include &lt;stdbool.h&gt;
+#include &lt;assert.h&gt;
+#include &lt;stdlib.h&gt;      // for exit, EXIT_FAILURE
+#include &lt;stdio.h&gt;
+#include "stack.h"
+
+void stack_init(struct stack *s) {
+  assert(s != NULL);
+  s-&gt;len = 0;
+  s-&gt;maxlen = 100;
+}
+
+bool stack_is_empty(const struct stack *s) {
+  assert(s != NULL);
+  return s-&gt;len == 0;
+}
+
+int stack_top(const struct stack *s) {
+  assert(s != NULL);
+  assert(s-&gt;len &gt; 0);
+  return s-&gt;data[s-&gt;len - 1];      // top is the LAST used slot
+}
+
+int stack_pop(struct stack *s) {
+  assert(s != NULL);
+  assert(s-&gt;len &gt; 0);
+  s-&gt;len -= 1;                     // "remove" = just shrink the length
+  return s-&gt;data[s-&gt;len];
+}
+
+void stack_push(int v, struct stack *s) {
+  assert(s != NULL);
+  if (s-&gt;len == s-&gt;maxlen) {       // full: this implementation bails out
+    printf("stack overflow\n");
+    exit(EXIT_FAILURE);
+  }
+  s-&gt;data[s-&gt;len] = v;
+  s-&gt;len += 1;
+}</code></pre></div>
+  <div class="callout pitfall"><span class="tag">Watch out — why this is not a "true" ADT (and why that is unavoidable here)</span>
+  <ul>
+    <li><b>The struct is transparent.</b> <code>stack.h</code> shows all the fields, so a client could write <code>s.len = 99;</code> and corrupt the stack. We lose safety and flexibility.</li>
+    <li><b>Why not make it opaque?</b> Because an opaque <code>struct stack</code> cannot be created in the client's stack frame (the client would not know its size), so the module would have to create it — and a module function must <b>not return a pointer into its own stack frame</b> (that memory dies when the function returns) and <b>cannot return a whole struct whose definition the client lacks</b>. The only fix is to build it in <b>heap</b> memory, which needs dynamic allocation, covered later.</li>
+    <li><b>Overflow handling is a choice</b>, as long as the contract documents it: leave the stack unchanged and print an error, use a sentinel return, <code>assert</code>, or (as above) <code>exit(EXIT_FAILURE)</code>. <code>exit</code> comes from <code>&lt;stdlib.h&gt;</code>; its argument is like <code>main</code>'s return value, and <code>&lt;stdlib.h&gt;</code> gives <code>EXIT_SUCCESS</code> (0) and <code>EXIT_FAILURE</code> (non-zero).</li>
+  </ul></div>
+
+  <div class="remember"><span class="tag">★ Must remember — Chapter 6</span>
+  <ul>
+    <li><b>Three advantages:</b> re-usability (many clients), maintainability (fix one module), abstraction (use without knowing how). Be ready to demonstrate, not just name, each.</li>
+    <li><b>Module</b> = a file that <b>provides</b> functions to others. <b>Client</b> = a file that uses them. Dependency graph has no cycles; one root defines <code>main</code>; a module has no <code>main</code>; a program has exactly one <code>main</code>.</li>
+    <li><b>Interface (<code>.h</code>)</b> = declarations + documentation, everything the client needs. <b>Implementation (<code>.c</code>)</b> = definitions, hidden from the client. The <code>.c</code> includes its own <code>.h</code>.</li>
+    <li><b>Declaration</b>: name + type, no storage, may repeat. <b>Definition</b>: creates the thing, exactly once.</li>
+    <li><b><code>#include</code></b> inserts a file before compiling: <code>&lt;&gt;</code> for standard modules, <code>" "</code> for yours; all at the top.</li>
+    <li><b><code>extern</code></b> declares a variable defined in another file — no initializer, no array size.</li>
+    <li><b>Scope:</b> local, program (default, needs a declaration in each file that uses it), module (<code>static</code>, this file only). A program-scope name is used up across the whole program. Scope ≠ memory: all globals exist before <code>main</code>, but are usable only after their declaration.</li>
+    <li><b>High cohesion, low coupling.</b> <b>Information hiding</b> buys <b>safety</b> and <b>flexibility</b>. Hide code by shipping a <code>.o</code>; hide data with an <b>opaque</b> (incomplete) struct; a <b>transparent</b> struct puts the full definition in the <code>.h</code>.</li>
+    <li><b>Test client</b> = a separate <code>main</code> with asserts; the implementation has no <code>main</code>; use <code>test_module_name</code> for white-box tests. From here on use <code>cs136-trace.h</code> plus explicit standard includes, not <code>cs136.h</code>.</li>
+    <li><b>ADT</b>: access data only through operations; the structure is hidden. <b>Stack</b> = LIFO (push/pop/top/is_empty); <b>Queue</b> = FIFO (add_back/remove_front/front/is_empty); plus dictionary, sequence, set. A data structure exposes the layout; an ADT hides it.</li>
+  </ul></div>
+
+  <h3>Quiz — Chapter 6 <span style="font-size:.9rem;color:var(--fg-soft)">(32 questions)</span></h3>
+  <div class="quiz-head"><span style="color:var(--fg-soft);font-size:.9rem">Multiple choice: click an option. Short answer: write your answer on paper first, then reveal and mark yourself.</span><span class="score" id="score-ch6">0 / 0</span></div>
+  <div id="quiz-ch6"></div>
+
+  <h3>Practice problems — Chapter 6</h3>
+  <p class="lead" style="font-size:.95rem">Write these by hand, in full, before revealing a solution. Writing a module is the whole point of this section.</p>
+  <div id="prac-ch6"></div>
+</section>
+
+
+<section class="panel" id="ch7">
+  <span class="pill">CHAPTER 7</span>
+  <h1 style="margin:.3rem 0">Efficiency and Running-Time Analysis</h1>
+  <p class="lead">This chapter is about <b>how fast</b> an algorithm is, not whether it is correct. We never measure efficiency in seconds, because that depends on the machine, the language and the year. Instead we count <b>elementary operations</b> as a function of the data size <code>n</code>, drop everything but the dominant term, and write the result in <b>Big-O</b> notation. Unless told otherwise, we always report the <b>worst case</b>. This is a separate quiz from the midterm (which covered Chapters 1 to 5), but every code example here is ordinary CS 136 C, so the earlier rules still apply.</p>
+
+  <div class="callout intuition"><span class="tag">Plain-English warm-up: four ideas that run the whole chapter</span>
+  <ol style="margin:.4rem 0">
+    <li><b>An algorithm is a strategy; an implementation is one way to write it down.</b> The same algorithm can be coded in C or Racket, well or badly. We analyze a specific implementation.</li>
+    <li><b>Count operations, not seconds.</b> "9.037 seconds" means nothing without the machine, RAM, compiler and year. "About 7n + 3 operations" travels anywhere.</li>
+    <li><b>Only the growth rate matters.</b> As <code>n</code> gets large, 8n + 7 and 17n + 1 behave the same: both grow like <code>n</code>. We throw away constants and lower terms and keep the <b>order</b>.</li>
+    <li><b>Assume the worst.</b> When different inputs give different times, we quote the slowest, because that is the promise we can actually keep.</li>
+  </ol></div>
+
+  <!-- ============ 7.1 ============ -->
+  <h3 id="c7-what">7.1 What "efficiency" means</h3>
+  <div class="card def"><span class="tag">Definition — algorithm, efficiency, running time</span>
+  An <b>algorithm</b> is a step-by-step description of how to solve a problem; it is not the same as the code (one algorithm has many <b>implementations</b>, possibly in different languages). <b>Efficiency</b> measures how much of some resource an algorithm needs. The resource is usually <b>time</b>, sometimes <b>space</b> (memory) or <b>power</b>; "efficiency" means <b>time efficiency</b> unless stated otherwise, and faster is better. The <b>running time</b> of an implementation is written <code>T(n)</code>, a function of the <b>data size</b> <code>n</code>.</div>
+
+  <p>Why not just time it in seconds? Because the answer would change with the processor, the amount of RAM, the language, the compiler settings, whether you measured CPU time or wall-clock time, and the year you asked. Instead we count the number of <b>elementary operations</b> (in C, roughly the number of operators executed). You are <b>not</b> expected to count operations exactly; we do it only to build intuition, then switch to shortcuts.</p>
+
+  <div class="callout example"><span class="tag">Worked example — counting operations</span>
+  <pre class="code"><code class="language-c">int sum_array(const int a[], int len) {
+  int sum = 0;                      // 1 operation
+  for (int i = 0; i &lt; len; ++i) {   // i &lt; len runs len + 1 times
+    sum += a[i];                    // = + * + (a[i] is *(a + i)): ~4 per pass
+  }
+  return sum;
+}</code></pre>
+  If the array has <code>n</code> elements this works out to roughly <code>7n + 3</code> operations. The exact count does not matter. What matters is that the running time <b>grows in proportion to <code>n</code></b>: double the array and you roughly double the work.</div>
+
+  <div class="card def"><span class="tag">Rule — what is <code>n</code>?</span>
+  Traditionally <code>n</code> is the <b>size (length) of the data</b>. Often it is obvious, but when it is ambiguous you must <b>say what it is</b>. For a list of strings, <code>n</code> might be the number of strings or the total number of characters; for a tree, <code>n</code> is usually the number of nodes and <code>h</code> the height. If there are two sizes, <code>m</code> and <code>k</code> are the usual extra names.</div>
+
+  <!-- ============ 7.2 ============ -->
+  <h3 id="c7-cases">7.2 Best, worst and average case</h3>
+  <p>Sometimes the running time depends not only on <code>n</code> but on the <b>contents</b> of the data.</p>
+  <div class="card formula"><span class="tag">Example — where does 10 appear?</span>
+<pre class="code"><code class="language-c">bool has10(const int a[], int n) {
+  for (int i = 0; i &lt; n; ++i) {
+    if (a[i] == 10) {
+      return true;          // stop as soon as we find it
+    }
+  }
+  return false;
+}</code></pre>
+  <ul style="margin:.3rem 0">
+    <li><b>Best case:</b> <code>a[0]</code> is 10, so we return after one check. That is <b>O(1)</b>, independent of <code>n</code>.</li>
+    <li><b>Worst case:</b> 10 is last or absent, so we check all <code>n</code> elements. That is <b>O(n)</b>.</li>
+  </ul></div>
+  <div class="callout pitfall"><span class="tag">Watch out — the default is worst case</span> Unless a question says "best case" or "average case", <b>running time means worst case</b>. We are pessimistic on purpose: the worst case is the promise we can keep no matter how the data is arranged. The average case is often much harder to analyze, so we mostly avoid it in this course. Worst case and best case are <b>separate</b> ideas from Big-O: both can be stated with Big-O (insertion sort is O(n) in the best case and O(n<sup>2</sup>) in the worst).</div>
+
+  <!-- ============ 7.3 ============ -->
+  <h3 id="c7-bigo">7.3 Big-O notation and the order hierarchy</h3>
+  <div class="card def"><span class="tag">Definition — order (Big-O)</span>
+  The <b>order</b> of a running time is its <b>dominant term</b> with <b>constant coefficients dropped</b>. The dominant term is the one that grows largest as <code>n</code> becomes very large. We write the order with <b>Big-O</b> notation: "order <code>n</code>" is written <code>O(n)</code>. So <code>8n + 7</code> and <code>17n + 1</code> are <b>both</b> <code>O(n)</code>: the constants 8, 17, 7, 1 are irrelevant to how the time grows.</div>
+
+  <div class="card def"><span class="tag">The orders you meet in CS 136 (smallest to largest)</span>
+  <pre class="mem">O(1)  &lt;  O(log n)  &lt;  O(n)  &lt;  O(n log n)  &lt;  O(n&#178;)  &lt;  O(n&#179;)  &lt;  O(2&#8319;)</pre>
+  <div class="tbl-wrap"><table>
+    <tr><th>Expression</th><th>Order</th><th>Name</th></tr>
+    <tr><td><code>24601</code></td><td>O(1)</td><td>constant</td></tr>
+    <tr><td><code>100000 + n</code></td><td>O(n)</td><td>linear</td></tr>
+    <tr><td><code>n + n log n</code></td><td>O(n log n)</td><td>linearithmic</td></tr>
+    <tr><td><code>999n + 0.01n<sup>2</sup></code></td><td>O(n<sup>2</sup>)</td><td>quadratic</td></tr>
+    <tr><td><code>n(n + 1)(2n + 1) / 6</code></td><td>O(n<sup>3</sup>)</td><td>cubic</td></tr>
+    <tr><td><code>n<sup>3</sup> + 2<sup>n</sup></code></td><td>O(2<sup>n</sup>)</td><td>exponential</td></tr>
+  </table></div></div>
+
+  <div class="callout intuition"><span class="tag">Understand it this way</span> Picture the graphs for large <code>n</code>. <code>O(log n)</code> barely rises; <code>O(n)</code> is a straight line; <code>O(n<sup>2</sup>)</code> curves up steeply; <code>O(2<sup>n</sup>)</code> shoots to the ceiling almost at once. The <b>most efficient</b> algorithm is the one with the <b>lowest order</b>. Two algorithms with the same order are considered <b>equivalent</b>, even if one is twice as fast in seconds. Always give the <b>smallest correct</b> order: <code>O(n)</code> is also technically <code>O(n<sup>2</sup>)</code>, but saying so is useless.</div>
+
+  <!-- ============ 7.4 ============ -->
+  <h3 id="c7-arith">7.4 Big-O arithmetic</h3>
+  <div class="grid2">
+  <div class="card formula"><span class="tag">Adding orders &rarr; keep the larger</span>
+<pre class="mem">O(1)     + O(1)  = O(1)
+O(log n) + O(n)  = O(n)
+O(n)     + O(n)  = O(n)
+O(n)     + O(n&#178;) = O(n&#178;)</pre>
+  Two pieces of code one after another: the slower one wins.</div>
+  <div class="card formula"><span class="tag">Multiplying orders &rarr; multiply them</span>
+<pre class="mem">O(1)     &#215; O(n)  = O(n)
+O(log n) &#215; O(n)  = O(n log n)
+O(n)     &#215; O(n)  = O(n&#178;)</pre>
+  A loop that runs <code>A</code> times with <code>B</code> work per pass costs <code>A &times; B</code>.</div>
+  </div>
+  <p style="font-size:.93rem">So <code>T(n) = 1 + 2n + 3n<sup>2</sup> = O(1) + O(n) + O(n<sup>2</sup>) = O(n<sup>2</sup>)</code>. In this introductory course that chain of equalities is acceptable shorthand; later courses (CS 240, CS 341) are stricter.</p>
+
+  <!-- ============ 7.5 ============ -->
+  <h3 id="c7-iter">7.5 Analyzing iterative code</h3>
+  <div class="card def"><span class="tag">Simple functions (no loops, no recursion)</span>
+  A function that just does a fixed number of operations and calls nothing is <code>O(1)</code>, no matter how many lines it has. <code>max</code> below is <code>O(1)</code>. If a simple function <b>calls</b> another function, its time depends on that call.
+  <pre class="code"><code class="language-c">int max(int a, int b) {
+  if (a &gt; b) {
+    return a;
+  }
+  return b;
+}                         // fixed number of O(1) operators  =&gt;  O(1)</code></pre></div>
+
+  <div class="card def"><span class="tag">Procedure — iterative analysis with summations</span>
+  <ol class="steps">
+    <li>Work from the <b>innermost</b> loop <b>outward</b>.</li>
+    <li>Find the <b>number of iterations</b> in the worst case, in terms of <code>n</code> or an outer counter.</li>
+    <li>Find the <b>running time per iteration</b>.</li>
+    <li>Write the <b>summation(s)</b> and simplify to an order.</li>
+  </ol></div>
+
+  <div class="card formula"><span class="tag">The summations you need</span>
+  <div class="tbl-wrap"><table>
+    <tr><th>Summation (i from 1 to n)</th><th>Closed form</th><th>Order</th></tr>
+    <tr><td>&sum; 1</td><td>n</td><td>O(n)</td></tr>
+    <tr><td>&sum; i</td><td>n(n + 1) / 2</td><td>O(n<sup>2</sup>)</td></tr>
+    <tr><td>&sum; i<sup>2</sup></td><td>n(n + 1)(2n + 1) / 6</td><td>O(n<sup>3</sup>)</td></tr>
+  </table></div>
+  Because only the order matters, a sum over <code>n &minus; 1</code>, <code>10n</code> or <code>n / 2</code> terms is the same as a sum over <code>n</code> terms (unless the thing being summed is exponential).</div>
+
+  <div class="card formula"><span class="tag">Loop-counter patterns to recognize instantly</span>
+  <div class="tbl-wrap"><table>
+    <tr><th>Loop</th><th>Iterations</th><th>Order</th></tr>
+    <tr><td><code>for (int i = 0; i &lt; n; ++i)</code></td><td>n</td><td>O(n)</td></tr>
+    <tr><td><code>for (int i = 0; i &lt; n; i += 10)</code> &nbsp;/&nbsp; <code>k -= 10</code></td><td>n / 10</td><td>O(n)</td></tr>
+    <tr><td><code>for (int i = n; i &gt; 0; i /= 2)</code> &nbsp;/&nbsp; <code>k /= 10</code></td><td>log n</td><td>O(log n)</td></tr>
+    <tr><td><code>for (int i = 1; i &lt; n; i *= 2)</code></td><td>log n</td><td>O(log n)</td></tr>
+    <tr><td><code>for (int j = 0; j &lt; 100; ++j)</code> (fixed bound)</td><td>100</td><td>O(1)</td></tr>
+  </table></div></div>
+
+  <div class="callout example"><span class="tag">Worked example — nested loops, work innermost first</span>
+<pre class="code"><code class="language-c">for (int i = 0; i &lt; n; ++i) {
+  for (int j = 0; j &lt; i; ++j) {
+    printf("*");
+  }
+  printf("\n");
+}</code></pre>
+  Inner loop runs <code>i</code> times, so it is <code>O(i)</code>. The outer loop sums that for <code>i</code> from 0 to <code>n &minus; 1</code>: <code>0 + 1 + 2 + &hellip; + (n &minus; 1) = n(n &minus; 1) / 2</code>, which is <b>O(n<sup>2</sup>)</b>. A full square nest (<code>j &lt; n</code> instead of <code>j &lt; i</code>) is also <code>O(n<sup>2</sup>)</code>: half of n<sup>2</sup> and all of n<sup>2</sup> have the same order.</div>
+
+  <div class="callout pitfall"><span class="tag">Watch out — the two classic traps</span>
+  <ul style="margin:.3rem 0">
+    <li><b>A fixed inner bound is O(1).</b> <code>for i &lt; n { for j &lt; 1000 { &hellip; } }</code> is <code>O(n)</code>, not <code>O(n<sup>2</sup>)</code>: 1000 does not grow with <code>n</code>.</li>
+    <li><b><code>strlen</code> in a loop condition is O(n<sup>2</sup>).</b> <code>for (int i = 0; i &lt; strlen(s); ++i)</code> calls the <code>O(n)</code> function <code>strlen</code> on every one of the <code>n</code> passes. That is why the earlier chapters said to hoist it: <code>const int len = strlen(s);</code> first makes the loop <code>O(n)</code>.</li>
+  </ul></div>
+
+  <!-- ============ 7.6 ============ -->
+  <h3 id="c7-rec">7.6 Analyzing recursive code</h3>
+  <p>For a recursive function we write a <b>recurrence relation</b> for <code>T(n)</code> and look up its closed form. For example <code>sum_first</code> does <code>O(1)</code> work and calls itself once on <code>n &minus; 1</code>, so <code>T(n) = O(1) + T(n &minus; 1)</code>, which the table below says is <code>O(n)</code>.</p>
+  <pre class="code"><code class="language-c">int sum_first(int n) {
+  if (n == 0) {
+    return 0;
+  }
+  return n + sum_first(n - 1);     // O(1) work + one call on n - 1
+}</code></pre>
+
+  <div class="card def"><span class="tag">Procedure — recursive analysis</span>
+  <ol class="steps">
+    <li>Find the order of the function <b>excluding</b> the recursive call(s).</li>
+    <li>Find the <b>size of the data</b> for the next call(s).</li>
+    <li>Write the <b>full recurrence</b> (combine 1 and 2).</li>
+    <li><b>Look up</b> the closed form in the table.</li>
+  </ol></div>
+
+  <div class="card formula"><span class="tag">Recurrence lookup table (provided on the exam)</span>
+  <div class="tbl-wrap"><table>
+    <tr><th>Recurrence</th><th>Closed form</th><th>Shape of the code</th></tr>
+    <tr><td><code>T(n) = O(1) + T(n &minus; k)</code></td><td>O(n)</td><td>one call, shrink by a constant, constant work (<code>sum_first</code>)</td></tr>
+    <tr><td><code>T(n) = O(n) + T(n &minus; k)</code></td><td>O(n<sup>2</sup>)</td><td>linear work each call, shrink by a constant</td></tr>
+    <tr><td><code>T(n) = O(n<sup>2</sup>) + T(n &minus; k)</code></td><td>O(n<sup>3</sup>)</td><td>quadratic work each call</td></tr>
+    <tr><td><code>T(n) = O(1) + T(n / k)</code></td><td>O(log n)</td><td>one call on a fraction of the size (binary search)</td></tr>
+    <tr><td><code>T(n) = O(1) + k &middot; T(n / k)</code></td><td>O(n)</td><td><code>k</code> calls each 1/k the size, constant combine (<code>split_max</code>)</td></tr>
+    <tr><td><code>T(n) = O(n) + k &middot; T(n / k)</code></td><td>O(n log n)</td><td><code>k</code> calls on 1/k size, linear combine (best-case quicksort, merge sort)</td></tr>
+    <tr><td><code>T(n) = O(1) + T(n &minus; k) + T(n &minus; k&prime;)</code></td><td>O(2<sup>n</sup>)</td><td>two calls each barely smaller (naive Fibonacci)</td></tr>
+  </table></div>
+  with <code>k, k&prime; &ge; 1</code> and the divisor <code>&gt; 1</code>.</div>
+
+  <div class="callout example"><span class="tag">Worked example — two recursions, two orders</span>
+<pre class="code"><code class="language-c">int array_max(int a[], int len) {          // O(1) + T(n - 1)  =&gt;  O(n)
+  if (len == 1) {
+    return a[0];
+  }
+  int rmax = array_max(a + 1, len - 1);
+  return rmax &gt; a[0] ? rmax : a[0];
+}
+
+int split_max(int a[], int len) {          // O(1) + 2*T(n / 2)  =&gt;  O(n)
+  if (len == 1) {
+    return a[0];
+  }
+  int lmax = split_max(a, len / 2);
+  int rmax = split_max(a + len / 2, len - len / 2);
+  return lmax &gt; rmax ? lmax : rmax;
+}</code></pre>
+  Both find the maximum and both are <code>O(n)</code>, but for different rows of the table: <code>array_max</code> peels one element (<code>T(n) = O(1) + T(n &minus; 1)</code>), while <code>split_max</code> halves and recurses twice (<code>T(n) = O(1) + 2T(n/2)</code>). The ternary <code>? :</code> is shown for brevity; in your own code the course prefers an <code>if</code>/<code>else</code>.</div>
+
+  <!-- ============ 7.7 ============ -->
+  <h3 id="c7-contract">7.7 Efficiency in contracts, and library functions</h3>
+  <div class="card def"><span class="tag">Contract update</span>
+  From now on, include the <b>time</b> of any function whose running time is <b>not obviously <code>O(1)</code></b>. If it is ambiguous how <code>n</code> is measured, say so.
+  <pre class="code"><code class="language-c">// sum_array(a, len) returns the sum of the elements of a
+// time: O(n), where n is len</code></pre>
+  Clients need this to decide whether to use your code and to compute the efficiency of their own.</div>
+
+  <div class="card formula"><span class="tag">Running times of the string library (memorize)</span>
+  <div class="tbl-wrap"><table>
+    <tr><th>Function</th><th>Time</th><th>Why</th></tr>
+    <tr><td><code>strlen(s)</code></td><td>O(n)</td><td>walk to the <code>'\0'</code>, where <code>n</code> is the length of <code>s</code></td></tr>
+    <tr><td><code>strcmp(s1, s2)</code></td><td>O(n), n = min of the two lengths</td><td>walk both until the characters differ or one ends</td></tr>
+    <tr><td><code>strcpy(dest, src)</code></td><td>O(n), n = length of <code>src</code></td><td>copy every character of <code>src</code> including <code>'\0'</code></td></tr>
+    <tr><td><code>strcat(dest, src)</code></td><td>O(n + m)</td><td>find the end of <code>dest</code> (n), then copy <code>src</code> (m)</td></tr>
+    <tr><td><code>printf("%s", s)</code> / <code>scanf("%s", s)</code></td><td>O(n)</td><td>every character is printed / read</td></tr>
+  </table></div>
+  Use these when analyzing your own code: a loop that calls <code>strlen</code> on each pass is paying <code>O(n)</code> each time.</div>
+
+  <!-- ============ 7.8 ============ -->
+  <h3 id="c7-sort">7.8 Sorting</h3>
+  <div class="card formula"><span class="tag">Selection sort — O(n<sup>2</sup>) best and worst</span>
+<pre class="code"><code class="language-c">void selection_sort(int a[], int len) {
+  for (int i = 0; i &lt; len - 1; ++i) {
+    int index_smallest = i;
+    for (int j = i + 1; j &lt; len; ++j) {
+      if (a[j] &lt; a[index_smallest]) {
+        index_smallest = j;
+      }
+    }
+    swap(&amp;a[i], &amp;a[index_smallest]);
+  }
+}</code></pre>
+  Find the smallest of the unsorted part and swap it into place, repeat. The inner loop still scans the whole unsorted region <b>regardless of the data</b>, so there is no early exit: best and worst are both <code>O(n<sup>2</sup>)</code> (summation <code>&sum;(n &minus; i &minus; 1) = O(n<sup>2</sup>)</code>).</div>
+
+  <div class="card formula"><span class="tag">Insertion sort — O(n) best, O(n<sup>2</sup>) worst</span>
+<pre class="code"><code class="language-c">void insertion_sort(int a[], int len) {
+  for (int i = 1; i &lt; len; ++i) {
+    for (int j = i; j &gt; 0 &amp;&amp; a[j - 1] &gt; a[j]; --j) {
+      swap(&amp;a[j], &amp;a[j - 1]);
+    }
+  }
+}</code></pre>
+  Grow a sorted prefix by sliding each new element left into place. If the array is <b>already sorted</b>, the inner condition <code>a[j - 1] &gt; a[j]</code> is false immediately, so the inner loop does <code>O(1)</code> and the whole thing is <code>O(n)</code> (best case). If the array is <b>reversed</b>, element <code>i</code> slides all the way, giving <code>&sum; i = O(n<sup>2</sup>)</code> (worst case).</div>
+
+  <div class="card formula"><span class="tag">Quicksort — O(n log n) best, O(n<sup>2</sup>) worst</span>
+  Pick a pivot (here the first element), move everything larger behind it, put the pivot in its final spot, then recursively sort the two sides.
+  <ul style="margin:.3rem 0;font-size:.93rem">
+    <li><b>Best case:</b> the pivot lands in the middle, splitting evenly: <code>T(n) = O(n) + 2T(n/2) = O(n log n)</code>.</li>
+    <li><b>Worst case:</b> the pivot is always the smallest or largest, so one side is empty: <code>T(n) = O(n) + T(n &minus; 1) = O(n<sup>2</sup>)</code>.</li>
+  </ul>
+  Despite the worst case, quicksort is widely used: its average case is good and it is in the C standard library.</div>
+
+  <div class="card def"><span class="tag">Sorting summary</span>
+  <div class="tbl-wrap"><table>
+    <tr><th>Algorithm</th><th>Best case</th><th>Worst case</th></tr>
+    <tr><td>selection sort</td><td>O(n<sup>2</sup>)</td><td>O(n<sup>2</sup>)</td></tr>
+    <tr><td>insertion sort</td><td>O(n)</td><td>O(n<sup>2</sup>)</td></tr>
+    <tr><td>quicksort</td><td>O(n log n)</td><td>O(n<sup>2</sup>)</td></tr>
+  </table></div>
+  Insertion sort looks best on paper, but quicksort's <b>typical</b> case is far better than its worst. (Merge sort, coming after heap memory, is <code>O(n log n)</code> even in the worst case.)</div>
+
+  <!-- ============ 7.9 ============ -->
+  <h3 id="c7-search">7.9 Searching</h3>
+  <div class="grid2">
+  <div class="card formula"><span class="tag">Linear search — O(n)</span>
+<pre class="code"><code class="language-c">int find(int item, const int a[], int len) {
+  for (int i = 0; i &lt; len; ++i) {
+    if (a[i] == item) {
+      return i;
+    }
+  }
+  return -1;
+}</code></pre>
+  Works on any array; worst case walks the whole thing.</div>
+  <div class="card formula"><span class="tag">Binary search — O(log n), needs a SORTED array</span>
+<pre class="code"><code class="language-c">int binary_search(int target, const int a[], int len) {
+  int left = 0;
+  int right = len - 1;
+  while (left &lt;= right) {
+    int mid = (left + right) / 2;
+    if (a[mid] == target) {
+      return mid;
+    } else if (a[mid] &gt; target) {
+      right = mid - 1;
+    } else {
+      left = mid + 1;
+    }
+  }
+  return -1;
+}</code></pre>
+  Each pass <b>halves</b> the range, so there are <code>log n</code> passes: <code>O(log n)</code>.</div>
+  </div>
+  <div class="callout intuition"><span class="tag">Understand it this way</span> Binary search is faster only because the array is <b>sorted</b> — that is what lets you throw away half the elements after one comparison. On an unsorted array you have no choice but linear search. The trade-off: sorting first costs <code>O(n log n)</code>, which pays off only if you will search many times.</div>
+
+  <!-- ============ 7.10 ============ -->
+  <h3 id="c7-design">7.10 Algorithm design: the maximum subarray problem</h3>
+  <p>Given an array of integers (think daily stock changes), find the largest sum of any contiguous run of elements. The same problem has four solutions with four different orders, which is the whole point: a better <b>algorithm</b>, not a faster machine, is what changes the order.</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Solution</th><th>Strategy</th><th>Order</th></tr>
+    <tr><td>A</td><td>try every start <code>i</code>, every end <code>j</code>, and re-add <code>i</code>..<code>j</code> in an inner loop</td><td>O(n<sup>3</sup>)</td></tr>
+    <tr><td>B</td><td>try every start <code>i</code>, keep a running sum to each end <code>j</code></td><td>O(n<sup>2</sup>)</td></tr>
+    <tr><td>C</td><td>divide and conquer: best-left, best-right, best-crossing-the-middle</td><td>O(n log n)</td></tr>
+    <tr><td>D</td><td>one pass, tracking the best sum ending here and the best sum so far</td><td>O(n)</td></tr>
+  </table></div>
+  <div class="callout example"><span class="tag">Solution D — one pass, O(n)</span>
+<pre class="code"><code class="language-c">int max_subarray(const int a[], int len) {
+  int maxsofar = 0;
+  int maxendhere = 0;
+  for (int i = 0; i &lt; len; ++i) {
+    maxendhere = max(maxendhere + a[i], 0);   // best run ending at i (or empty)
+    maxsofar = max(maxsofar, maxendhere);     // best run seen anywhere
+  }
+  return maxsofar;
+}</code></pre>
+  One loop, constant work per pass, so <code>O(n)</code>. You are <b>not</b> expected to invent this; you are expected to see that going from A to D drops the order from <code>O(n<sup>3</sup>)</code> to <code>O(n)</code>.</div>
+
+  <!-- ============ 7.11 ============ -->
+  <h3 id="c7-formal">7.11 The formal definition (brief)</h3>
+  <div class="card def"><span class="tag">Definition — Big-O, formally</span>
+  <code>f(n)</code> is <code>O(g(n))</code> if there exist a positive constant <code>c</code> and a value <code>n<sub>0</sub></code> such that <code>f(n) &le; c &middot; g(n)</code> for every <code>n &ge; n<sub>0</sub></code>. In words: past some point, <code>f</code> never exceeds a constant multiple of <code>g</code>. This is exactly why constant coefficients drop: <code>8n + 7 &le; 9n</code> for all <code>n &ge; 7</code>, so <code>8n + 7</code> is <code>O(n)</code> with <code>c = 9</code>, <code>n<sub>0</sub> = 7</code>.</div>
+  <p style="font-size:.92rem">Big-O describes <b>asymptotic</b> behaviour (how a function grows), which is a different question from <b>worst case</b> (which input is slowest). Both the best and the worst case can be stated with Big-O: insertion sort's best case is <code>O(n)</code> and its worst case is <code>O(n<sup>2</sup>)</code>, and both are asymptotic statements. CS 240 and CS 341 make all of this rigorous.</p>
+
+  <!-- ============ MUST REMEMBER ============ -->
+  <div class="remember"><span class="tag">★ Must remember — Chapter 7</span>
+  <ul>
+    <li><b>Count operations, not seconds.</b> <code>T(n)</code> is the running time as a function of the data size <code>n</code>; say what <code>n</code> is if it is ambiguous. <b>Default = worst case.</b></li>
+    <li><b>Order = dominant term, constants dropped.</b> <code>8n + 7</code> and <code>17n + 1</code> are both <code>O(n)</code>; <code>999n + 0.01n<sup>2</sup></code> is <code>O(n<sup>2</sup>)</code>.</li>
+    <li><b>Hierarchy:</b> <code>O(1) &lt; O(log n) &lt; O(n) &lt; O(n log n) &lt; O(n<sup>2</sup>) &lt; O(n<sup>3</sup>) &lt; O(2<sup>n</sup>)</code>. Give the <b>smallest correct</b> order.</li>
+    <li><b>Arithmetic:</b> adding orders keeps the larger; multiplying multiplies. Sequential code adds; nested loops multiply.</li>
+    <li><b>Simple function</b> (no loops/recursion, no non-O(1) calls) is <code>O(1)</code>. <b>One loop over n</b> is <code>O(n)</code>. <b>Two nested loops over n</b> are <code>O(n<sup>2</sup>)</code>. A loop that <b>halves</b> the counter is <code>O(log n)</code>. A <b>fixed</b> inner bound is <code>O(1)</code>.</li>
+    <li><b>Summation:</b> <code>1 + 2 + &hellip; + n = n(n + 1)/2 = O(n<sup>2</sup>)</code>.</li>
+    <li><b>Recurrences:</b> subtract a constant and do O(1) &rarr; O(n); subtract and do O(n) &rarr; O(n<sup>2</sup>); divide and one call &rarr; O(log n); divide and k calls with O(n) combine &rarr; O(n log n); two "n &minus; 1" calls &rarr; O(2<sup>n</sup>). (Table is given on the exam.)</li>
+    <li><b>Sorting:</b> selection O(n<sup>2</sup>)/O(n<sup>2</sup>); insertion O(n)/O(n<sup>2</sup>); quicksort O(n log n)/O(n<sup>2</sup>).</li>
+    <li><b>Searching:</b> linear O(n); binary O(log n) but the array must be <b>sorted</b>.</li>
+    <li><b><code>strlen</code> is O(n)</b>: in a loop condition it makes the loop <code>O(n<sup>2</sup>)</code>. Document the <code>time:</code> of anything not obviously <code>O(1)</code>.</li>
+  </ul></div>
+
+  <h3>Quiz — Chapter 7 <span style="font-size:.9rem;color:var(--fg-soft)">(40 questions)</span></h3>
+  <div class="quiz-head"><span style="color:var(--fg-soft);font-size:.9rem">Multiple choice: click an option. Short answer: write your answer on paper first, then reveal and mark yourself.</span><span class="score" id="score-ch7">0 / 0</span></div>
+  <div id="quiz-ch7"></div>
+
+  <h3>Practice problems — Chapter 7</h3>
+  <p class="lead" style="font-size:.95rem">Write these by hand, in full, before revealing a solution.</p>
+  <div id="prac-ch7"></div>
+</section>
+
+
 <!-- ============================ CHEAT SHEET ============================ -->
 <section class="panel" id="sheet">
   <span class="pill">REFERENCE</span>
@@ -3499,7 +4107,7 @@ for (const char *p = s; *p; ++p) { ... }     // pointer version
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
 <script>
 /* ---------- navigation ---------- */
-const PANEL_IDS=['home','ch1','ch2','ch3','ch4','ch5','sheet','remind','log','mid'];
+const PANEL_IDS=['home','ch1','ch2','ch3','ch4','ch5','ch6','ch7','sheet','remind','log','mid'];
 const panels=document.querySelectorAll('.panel');
 const navBtns=document.querySelectorAll('#nav button');
 function show(id){
@@ -4667,6 +5275,329 @@ main:
  {q:`<b>Short answer.</b> What is wrong with this in CS 136, and how do you fix it? <code>int n = 5; int a[n];</code>`,
   ans:`It is a variable length array (VLA): the length comes from a variable at run time. VLAs are <b>not allowed</b> in CS 136 (and the array is uninitialized). Fix: <code>int a[5] = {0};</code>, a literal length with an initializer. If the length is only known at run time, that is what dynamic memory (later in the course) is for.`,
   e:`C99 permits VLAs but later standards made them optional, they enlarge the stack frame unpredictably, and the course bans them. Expect a "which of these is not allowed" question on it.`}
+];
+
+QUIZ.ch6=[
+ {q:`What are the three key advantages of modularization?`,
+  o:[`speed, safety, simplicity`,`re-usability, maintainability, abstraction`,`compiling, linking, running`,`cohesion, coupling, scope`],a:1,
+  e:`Re-usability (many clients can use one module), maintainability (a bug means fixing only that module), and abstraction (a client uses a module without knowing how it works). These are the three the course asks you to explain <i>and</i> demonstrate.`},
+ {q:`A file is a <b>module</b> only if it…`,
+  o:[`contains a <code>main</code> function`,`has a <code>.h</code> extension`,`provides functions for use outside of the file`,`includes at least one standard library`],a:2,
+  e:`"File" and "module" are not synonyms. A file is a module precisely when it <b>provides</b> something (functions) for other files to use. A file that only has a private <code>main</code> and helps no one else is not a module.`},
+ {q:`In module terminology, what is a <b>client</b>?`,
+  ans:`A file that uses (requires) the functions another module provides.`,
+  e:`Think of the client as a stranger who should be able to use your module from the interface alone. A module can itself be a client of other modules; the one file that is only ever a client is the root, which defines <code>main</code>.`},
+ {q:`Module A uses a function from module B, and module B uses a function from module A. What is wrong?`,
+  o:[`nothing, this is normal`,`the dependency graph now has a cycle, which is not allowed`,`you must merge them into one file`,`one of them must become the root`],a:1,
+  e:`The module dependency graph must be <b>acyclic</b> — no path may start and end at the same module. Two modules depending on each other is a cycle and a design error. There must be a single root that is only a client.`},
+ {q:`What is the difference between <b>compiling</b> and <b>linking</b>?`,
+  ans:`Compiling turns one source file (.c) into a machine-code file (.o); linking combines several machine-code files into one runnable program.`,
+  e:`A program can be built from several sources and/or pre-compiled objects, e.g. <code>main.c</code>, <code>module1.c</code> and <code>module3.o</code> linked together.`},
+ {q:`Which statement about <code>main</code> is correct?`,
+  o:[`every module needs its own <code>main</code>`,`a program may have several <code>main</code> functions`,`a module contains no <code>main</code>; a program has exactly one <code>main</code>`,`<code>main</code> must be defined in a <code>.h</code> file`],a:2,
+  e:`<code>main</code> belongs only to the root client. A module (a provider of functions) must not contain <code>main</code>, and a whole program has exactly one <code>main</code> — the file that defines it is "the main file".`},
+ {q:`What does the <b>interface</b> of a module contain?`,
+  o:[`the function definitions (the code)`,`an overall description, a declaration for each provided function or constant, and documentation`,`only the <code>main</code> function`,`the compiled machine code`],a:1,
+  e:`The interface is everything a client needs to use the module: a description, declarations, and a purpose for each provided function. The <b>implementation</b> is the actual code (definitions), which the client never needs to see.`},
+ {q:`State the difference between a <b>declaration</b> and a <b>definition</b>.`,
+  ans:`A declaration gives a name and type, reserves no storage, and may appear many times; a definition creates the thing (a function body, or a variable with storage) and appears exactly once.`,
+  e:`<code>bool is_prime(int n);</code> is a declaration (ends in a semicolon, may repeat). <code>bool is_prime(int n) { ... }</code> is a definition (has a body, exactly once). The interface holds declarations; the implementation holds definitions.`},
+ {q:`In a C module, where do the function <b>declarations</b> go and where do the <b>definitions</b> go?`,
+  o:[`declarations in the <code>.c</code>, definitions in the <code>.h</code>`,`both in the <code>.h</code>`,`declarations in the <code>.h</code>, definitions in the <code>.c</code>`,`both in the <code>.c</code>`],a:2,
+  e:`The interface file (<code>.h</code>) holds the declarations and documentation; the implementation file (<code>.c</code>) holds the definitions. The client includes the <code>.h</code> and never needs the <code>.c</code>.`},
+ {q:`When should you use <code>#include &lt;stdio.h&gt;</code> (angle brackets) versus <code>#include "prime.h"</code> (quotes)?`,
+  ans:`Angle brackets for standard modules (libraries); quotes for modules you wrote yourself.`,
+  e:`The two forms tell the compiler where to look. <code>&lt;...&gt;</code> is for the standard library headers, <code>"..."</code> is for your own module headers. Put every <code>#include</code> at the top of the file.`},
+ {q:`What does the preprocessor directive <code>#include</code> actually do?`,
+  o:[`it runs the included file as a program`,`it inserts the contents of the named file in its place, just before compiling`,`it links two machine-code files`,`it declares a global variable`],a:1,
+  e:`<code>#include</code> is a textual "copy & paste": it temporarily inserts the file's contents before compilation (the change is not saved). That is how including <code>prime.h</code> makes <code>is_prime</code>'s declaration appear in your file.`},
+ {q:`Why should <code>prime.c</code> contain <code>#include "prime.h"</code>?`,
+  o:[`it is required or the code will not compile`,`good style: it lets the compiler catch mismatches between the declaration and the definition`,`so <code>prime.c</code> can call its own functions`,`to give <code>prime.c</code> a <code>main</code> function`],a:1,
+  e:`An implementation including its own interface is good style: if the declaration in the <code>.h</code> and the definition in the <code>.c</code> ever disagree (say, a parameter type), the compiler now notices.`},
+ {q:`If you call a module function without including its header or declaring it, what happens?`,
+  ans:`You get an "implicit declaration" warning/error, because the function is not in scope.`,
+  e:`C is statically typed, so it must know the function's return and parameter types before the call. Including the <code>.h</code> brings the declaration into scope and fixes the warning; the client should not have to write the declaration by hand.`},
+ {q:`A module defines <code>const int mersenne[8] = {3, 7, 31, ...};</code> in its <code>.c</code>. What is the correct declaration in its <code>.h</code>?`,
+  o:[`<code>const int mersenne[8] = {3, 7, 31, ...};</code>`,`<code>extern const int mersenne[8];</code>`,`<code>extern const int mersenne[];</code>`,`<code>static const int mersenne[];</code>`],a:2,
+  e:`A variable declaration in the interface uses <code>extern</code> ("defined elsewhere") with <b>no initializer and no array size</b>: <code>extern const int mersenne[];</code>. Repeating the definition would define it twice; <code>static</code> would hide it from clients.`},
+ {q:`What does the keyword <code>extern</code> mean on a variable declaration?`,
+  ans:`That the variable is defined somewhere else (in a .c file), not here; this declaration only brings it into scope.`,
+  e:`<code>extern</code> declarations carry no initializer and, for arrays, no size. The single real definition (with value and storage) lives in exactly one <code>.c</code> file.`},
+ {q:`Name the three kinds of scope an identifier can have in this course.`,
+  ans:`Local (block) scope, program scope (the default for globals), and module scope (static).`,
+  e:`A local is visible only in its block. A program-scope global is available to any file that declares it. A module-scope global (defined <code>static</code>) is visible only in its own file.`},
+ {q:`How do you give a global function or variable <b>module scope</b> (visible only in its own file)?`,
+  o:[`declare it in the <code>.h</code> file`,`prefix its definition with <code>static</code> and do not declare it in the <code>.h</code>`,`prefix it with <code>extern</code>`,`prefix it with <code>const</code>`],a:1,
+  e:`<code>static</code> on a global restricts it to its file (module scope). You also must not advertise it in the interface, or clients would try to use a name they cannot reach.`},
+ {q:`True or false: the keyword <code>static</code> here is related to static typing.`,
+  o:[`true, both involve types`,`false, <code>static</code> here means module scope and has nothing to do with static typing`,`true, it makes the variable's type fixed`,`false, <code>static</code> means the variable never changes`],a:1,
+  e:`The keyword is overloaded. For a global, <code>static</code> means "module scope" (file-private); a clearer name would have been <code>private</code>. It is unrelated to static typing, and it does not mean "constant".`},
+ {q:`A module uses the global identifier <code>gcd</code> at program scope. What happens if <code>main.c</code> also defines <code>const int gcd = 42;</code> at global scope?`,
+  o:[`nothing, each file has its own <code>gcd</code>`,`a conflict: a program-scope name is shared across the whole program, so no other file may reuse it at global scope`,`the module's <code>gcd</code> is overwritten by 42`,`only a warning, the program still links`],a:1,
+  e:`Program-scope identifiers are global to the entire program. Once one module uses <code>gcd</code> at program scope, that name is "used up" everywhere; <code>main.c</code> can no longer have its own global <code>gcd</code>. Making non-provided names <code>static</code> avoids this.`},
+ {q:`Consider a global variable <code>z</code> defined on line 20 of a file, with <code>main</code> above it on line 7 using <code>z</code>. Explain the result in terms of scope versus memory.`,
+  ans:`z is in memory (created and initialized before main runs) but is not in scope inside main, because it has not been declared yet at line 7; so the use of z in main is an error until z is declared earlier.`,
+  e:`Every global from every file exists in memory before <code>main</code> runs, regardless of where it is written. Being in memory is not the same as being in scope: an identifier is usable by name only after its declaration.`},
+ {q:`What do <b>high cohesion</b> and <b>low coupling</b> mean?`,
+  ans:`High cohesion: all the interface's functions are related and work toward one common goal. Low coupling: there is as little interaction between modules as possible.`,
+  e:`A well-designed interface is cohesive (not a grab-bag of unrelated functions) and loosely coupled (modules barely need each other). You cannot remove coupling entirely, but you minimize it.`},
+ {q:`What are the two advantages of <b>information hiding</b>?`,
+  o:[`speed and simplicity`,`safety and flexibility`,`cohesion and coupling`,`compiling and linking`],a:1,
+  e:`Safety: the client cannot tamper with the module's data; the only way in is the interface. Flexibility: because the client depends only on the interface, you can change the implementation later and the client never notices.`},
+ {q:`How do you hide a module's <b>implementation code</b> from a client in C?`,
+  o:[`mark every function <code>static</code>`,`ship the compiled <code>.o</code> file instead of the <code>.c</code> source`,`delete the <code>.h</code> file`,`put the code inside <code>main</code>`],a:1,
+  e:`You give the client the interface (<code>.h</code>) and a compiled object (<code>.o</code>) rather than the source (<code>.c</code>). This is exactly what the <code>cs136</code> module does. Hiding <i>data</i> is harder and uses opaque structures.`},
+ {q:`What is an <b>opaque structure</b>, and what can a client do with one?`,
+  ans:`An opaque structure is declared incompletely in the interface (named, with no fields). A client can only hold a pointer to it; it cannot create an instance or read any field, so the module must provide create/destroy functions.`,
+  e:`<code>struct stopwatch;</code> with no <code>{ }</code> is an incomplete declaration. Since the client does not know the size or fields, it cannot define a variable of that type or touch its data — exactly the safety we want. Creating instances needs dynamic (heap) memory, covered later.`},
+ {q:`A <b>transparent structure</b> differs from an opaque one how?`,
+  o:[`the full struct definition is in the <code>.h</code>, so the client can create instances and access fields`,`it has no fields at all`,`it can only be used through a pointer`,`it must be declared <code>static</code>`],a:0,
+  e:`A transparent struct puts the complete definition in the interface, so the client may define variables of that type and read/write its fields directly. That is convenient but sacrifices safety and flexibility: the client now depends on the layout.`},
+ {q:`The stopwatch module changes its hidden struct from two fields (<code>sec</code>, <code>min</code>) to one field (<code>seconds</code>). What happens to the client code, and what principle does this show?`,
+  ans:`The client code is unchanged (identical between the two versions). This shows flexibility/maintainability from information hiding.`,
+  e:`Because the struct was opaque, nothing the client wrote could depend on the fields. The implementation can be redesigned freely as long as the interface behaviour is unchanged — the point of hiding the data.`},
+ {q:`Where does the <code>main</code> function of a module's tests go?`,
+  o:[`inside the module's implementation (<code>.c</code>) file`,`in a separate test client file`,`inside the module's interface (<code>.h</code>) file`,`a module cannot be tested`],a:1,
+  e:`The implementation file must <b>not</b> contain <code>main</code>. You write a separate test client whose <code>main</code> uses <code>assert</code> to check the provided functions. For white-box tests that must see inside the module, provide a <code>test_module_name</code> function instead.`},
+ {q:`From Section 6 onward, which header replaces <code>cs136.h</code> on assignments, and what else must you then do?`,
+  ans:`Use cs136-trace.h for the trace functions, and #include the specific standard modules you actually need (assert.h, stdio.h, stdbool.h, ...).`,
+  e:`<code>cs136.h</code> was itself a module that pulled in <code>&lt;assert.h&gt;</code>, <code>&lt;limits.h&gt;</code>, <code>&lt;stdbool.h&gt;</code>, <code>&lt;stdio.h&gt;</code> and <code>&lt;stdlib.h&gt;</code>. From here you include exactly what you use, which is also the lesson about only including headers you need.`},
+ {q:`What is the key distinction between a <b>data structure</b> and an <b>ADT</b>?`,
+  o:[`a data structure is faster than an ADT`,`with a data structure the client knows the layout and accesses it directly; with an ADT the client can only use the interface operations and the layout is hidden`,`an ADT cannot store more than one item`,`a data structure has no operations`],a:1,
+  e:`An ADT is a model for storing/accessing data only through its operations, with the structure hidden (so it can change implementation). Confusingly, an ADT is <i>implemented with</i> a data structure, but the client never sees which one.`},
+ {q:`A stack is <b>LIFO</b> and a queue is <b>FIFO</b>. Spell out both and give each ADT's operations.`,
+  ans:`Stack = LIFO (last in, first out): push, pop, top, is_empty. Queue = FIFO (first in, first out): add_back, remove_front, front, is_empty.`,
+  e:`A stack only exposes its top (books, browser "back", undo). A queue adds at the back and removes from the front (a line-up, print jobs). These two acronyms are the most likely quiz target.`},
+ {q:`Which collection ADT has the operations <code>lookup</code>, <code>insert</code>, and <code>remove</code> over unique keys?`,
+  o:[`stack`,`queue`,`dictionary (map)`,`set`],a:2,
+  e:`A dictionary (also map, associative array, key-value store, symbol table) stores unique keys each with a value. It can be implemented with an association list or a binary search tree, and the client cannot tell which.`},
+ {q:`In the fixed-size Stack ADT, why is it not a "true" ADT, and why can it not simply be made opaque in this course?`,
+  ans:`Not a true ADT because the struct is transparent in stack.h, so a client could change its fields directly (no safety/flexibility). It cannot be made opaque yet because an opaque struct cannot be created in the client's frame, the module cannot return a pointer into its own stack frame, and cannot return a struct the client has no definition for — the fix is heap memory (dynamic allocation), covered later.`,
+  e:`The transparent struct is a compromise forced by not yet having dynamic memory. The overflow case is a documented choice: leave it unchanged with an error, use a sentinel, <code>assert</code>, or <code>exit(EXIT_FAILURE)</code> from <code>&lt;stdlib.h&gt;</code>.`}
+];
+
+QUIZ.ch7=[
+ {q:`What is the order of this loop?
+<pre class="code"><code class="language-c">for (int i = 0; i &lt; n; ++i) {
+  sum += a[i];
+}</code></pre>`,
+  o:[`O(1)`,`O(log n)`,`O(n)`,`O(n<sup>2</sup>)`],a:2,
+  e:`One loop that runs <code>n</code> times doing constant work per pass is <code>O(n)</code>. The summation is &sum; of O(1) over n terms, which is n &times; O(1) = O(n).`},
+
+ {q:`What is the order of this code?
+<pre class="code"><code class="language-c">for (int i = 0; i &lt; n; ++i) {
+  for (int j = 0; j &lt; n; ++j) {
+    printf("*");
+  }
+}</code></pre>`,
+  o:[`O(n)`,`O(n log n)`,`O(n<sup>2</sup>)`,`O(2<sup>n</sup>)`],a:2,
+  e:`Two nested loops, each running <code>n</code> times: <code>n &times; n = O(n<sup>2</sup>)</code>. Nested loops multiply.`},
+
+ {q:`What is the order?
+<pre class="code"><code class="language-c">int k = n;
+while (k &gt; 0) {
+  printf("*");
+  k /= 2;
+}</code></pre>`,
+  o:[`O(log n)`,`O(n)`,`O(n log n)`,`O(1)`],a:0,
+  e:`Dividing the counter by 2 each pass halves the remaining work, so there are about <code>log n</code> iterations: <code>O(log n)</code>. Any geometric change (<code>/= 2</code>, <code>/= 10</code>, <code>*= 2</code>) gives a logarithmic count.`},
+
+ {q:`What is the order?
+<pre class="code"><code class="language-c">int k = n;
+while (k &gt; 0) {
+  printf("*");
+  k -= 10;
+}</code></pre>`,
+  o:[`O(log n)`,`O(n)`,`O(n / 10)`,`O(1)`],a:1,
+  e:`Subtracting a constant gives <code>n / 10</code> iterations, and <code>n / 10</code> has the same order as <code>n</code>: <code>O(n)</code>. We drop the constant factor 1/10.`},
+
+ {q:`What is the order of these two loops together?
+<pre class="code"><code class="language-c">for (int i = 0; i &lt; n; ++i) { f(i); }   // f is O(1)
+for (int j = 0; j &lt; n; ++j) { g(j); }   // g is O(1)</code></pre>`,
+  o:[`O(n<sup>2</sup>)`,`O(n)`,`O(2n), a new order`,`O(log n)`],a:1,
+  e:`Sequential (not nested) code <b>adds</b> orders: <code>O(n) + O(n) = O(n)</code>. Running one loop after another does not multiply them.`},
+
+ {q:`What is the order?
+<pre class="code"><code class="language-c">for (int i = 0; i &lt; n; ++i) {
+  for (int j = 0; j &lt; 1000; ++j) {
+    printf("*");
+  }
+}</code></pre>`,
+  o:[`O(n<sup>2</sup>)`,`O(1000n)`,`O(n)`,`O(n log n)`],a:2,
+  e:`The inner bound 1000 is a <b>constant</b>: it does not grow with <code>n</code>, so the inner loop is <code>O(1)</code>. The whole thing is <code>n &times; O(1) = O(n)</code>. A fixed inner bound never adds an order.`},
+
+ {q:`The running time of an implementation is <code>999n + 0.01n<sup>2</sup></code>. What is its order?`,
+  o:[`O(n)`,`O(999n)`,`O(n<sup>2</sup>)`,`O(0.01n<sup>2</sup>)`],a:2,
+  e:`Keep the dominant term and drop coefficients. For large <code>n</code>, <code>0.01n<sup>2</sup></code> overtakes <code>999n</code> no matter how small 0.01 is, so the order is <code>O(n<sup>2</sup>)</code>.`},
+
+ {q:`What is the order of <code>n<sup>3</sup> + 2<sup>n</sup></code>?`,
+  o:[`O(n<sup>3</sup>)`,`O(2<sup>n</sup>)`,`O(n<sup>3</sup> + 2<sup>n</sup>)`,`O(n log n)`],a:1,
+  e:`Exponential beats any polynomial for large <code>n</code>, so <code>2<sup>n</sup></code> dominates: <code>O(2<sup>n</sup>)</code>. The hierarchy is O(1) &lt; O(log n) &lt; O(n) &lt; O(n log n) &lt; O(n<sup>2</sup>) &lt; O(n<sup>3</sup>) &lt; O(2<sup>n</sup>).`},
+
+ {q:`<code>O(log n) + O(n)</code> simplifies to:`,
+  o:[`O(log n)`,`O(n)`,`O(n log n)`,`O(n + log n), a new order`],a:1,
+  e:`Adding orders keeps the <b>larger</b>. Since <code>O(n)</code> dominates <code>O(log n)</code>, the sum is <code>O(n)</code>.`},
+
+ {q:`<code>O(log n) &times; O(n)</code> simplifies to:`,
+  o:[`O(n)`,`O(log n)`,`O(n log n)`,`O(n<sup>2</sup>)`],a:2,
+  e:`Multiplying orders multiplies them: <code>O(log n) &times; O(n) = O(n log n)</code>. This is the order of a loop that runs <code>n</code> times with <code>O(log n)</code> work (e.g. a binary search) per pass.`},
+
+ {q:`What is the order?
+<pre class="code"><code class="language-c">for (int i = 0; i &lt; n; ++i) {
+  for (int j = 0; j &lt; i; ++j) {
+    printf("*");
+  }
+}</code></pre>`,
+  o:[`O(n)`,`O(n<sup>2</sup>)`,`O(n log n)`,`O(log n)`],a:1,
+  e:`The inner loop runs <code>i</code> times, so the total is <code>0 + 1 + 2 + &hellip; + (n &minus; 1) = n(n &minus; 1)/2</code>, which is <code>O(n<sup>2</sup>)</code>. Half of n<sup>2</sup> still has order n<sup>2</sup>.`},
+
+ {q:`What is the order of binary search on a sorted array of length <code>n</code>?`,
+  o:[`O(1)`,`O(log n)`,`O(n)`,`O(n log n)`],a:1,
+  e:`Each comparison halves the remaining range, so there are about <code>log n</code> passes: <code>O(log n)</code>. This speed is only possible because the array is sorted.`},
+
+ {q:`What is the worst-case order of linear search on an array of length <code>n</code>?`,
+  o:[`O(1)`,`O(log n)`,`O(n)`,`O(n<sup>2</sup>)`],a:2,
+  e:`In the worst case the item is last or missing, so all <code>n</code> elements are checked: <code>O(n)</code>. (The best case, item first, is O(1), but "running time" means worst case.)`},
+
+ {q:`What is the worst-case order of selection sort?`,
+  o:[`O(n)`,`O(n log n)`,`O(n<sup>2</sup>)`,`O(2<sup>n</sup>)`],a:2,
+  e:`Selection sort always scans the whole unsorted region to find the smallest, with no early exit, so both best and worst are <code>O(n<sup>2</sup>)</code>.`},
+
+ {q:`What is the <b>best-case</b> order of insertion sort (array already sorted)?`,
+  o:[`O(n)`,`O(n log n)`,`O(n<sup>2</sup>)`,`O(log n)`],a:0,
+  e:`On a sorted array the inner condition <code>a[j - 1] &gt; a[j]</code> is false immediately, so the inner loop does O(1) and the outer loop runs <code>n</code> times: <code>O(n)</code>. The worst case (reversed) is O(n<sup>2</sup>).`},
+
+ {q:`What is the worst-case order of quicksort?`,
+  o:[`O(n log n)`,`O(n<sup>2</sup>)`,`O(n)`,`O(log n)`],a:1,
+  e:`If the pivot is always the smallest or largest element, one side is empty and <code>T(n) = O(n) + T(n &minus; 1) = O(n<sup>2</sup>)</code>. Its best and average case are O(n log n), which is why it is still popular.`},
+
+ {q:`A function has no loops and no recursion, and calls only O(1) functions. Its order is:`,
+  o:[`O(n)`,`O(1)`,`depends on n`,`O(log n)`],a:1,
+  e:`A fixed number of O(1) operations is <code>O(1)</code>, regardless of how many lines it has. Order depends on <code>n</code> only when something repeats a number of times that grows with <code>n</code>.`},
+
+ {q:`Using the exam table, <code>T(n) = O(1) + T(n &minus; 1)</code> has closed form:`,
+  o:[`O(log n)`,`O(n)`,`O(n<sup>2</sup>)`,`O(2<sup>n</sup>)`],a:1,
+  e:`One recursive call, size shrinks by a constant, constant work per call: <code>O(n)</code>. This is <code>sum_first</code> and <code>array_max</code>.`},
+
+ {q:`Using the exam table, <code>T(n) = O(n) + T(n &minus; 1)</code> has closed form:`,
+  o:[`O(n)`,`O(n log n)`,`O(n<sup>2</sup>)`,`O(2<sup>n</sup>)`],a:2,
+  e:`Linear work on each of about <code>n</code> calls: <code>O(n<sup>2</sup>)</code>. This is also the worst case of quicksort when the pivot is always extreme.`},
+
+ {q:`Using the exam table, <code>T(n) = O(1) + 2 &middot; T(n / 2)</code> has closed form:`,
+  o:[`O(log n)`,`O(n)`,`O(n log n)`,`O(n<sup>2</sup>)`],a:1,
+  e:`Two calls each on half the data with a constant combine is <code>O(n)</code> (this is <code>split_max</code>). Be careful: it is <b>not</b> O(log n) — there are two calls, not one.`},
+
+ {q:`Using the exam table, <code>T(n) = O(n) + 2 &middot; T(n / 2)</code> has closed form:`,
+  o:[`O(n)`,`O(n log n)`,`O(n<sup>2</sup>)`,`O(log n)`],a:1,
+  e:`Two calls on half the data with a <b>linear</b> combine is <code>O(n log n)</code>. This is best-case quicksort and merge sort.`},
+
+ {q:`Using the exam table, <code>T(n) = O(1) + T(n / 2)</code> has closed form:`,
+  o:[`O(log n)`,`O(n)`,`O(n log n)`,`O(1)`],a:0,
+  e:`One call on half the data with constant work is <code>O(log n)</code>. This is the recursive form of binary search.`},
+
+ {q:`Using the exam table, <code>T(n) = O(1) + T(n &minus; 1) + T(n &minus; 1)</code> has closed form:`,
+  o:[`O(n<sup>2</sup>)`,`O(n log n)`,`O(2<sup>n</sup>)`,`O(n)`],a:2,
+  e:`Two recursive calls each barely smaller doubles the work at every level: <code>O(2<sup>n</sup>)</code>. This is naive recursive Fibonacci.`},
+
+ {q:`What is the order of this loop over a string <code>s</code> of length <code>n</code>?
+<pre class="code"><code class="language-c">for (int i = 0; i &lt; strlen(s); ++i) {
+  putchar(s[i]);
+}</code></pre>`,
+  o:[`O(n)`,`O(n<sup>2</sup>)`,`O(log n)`,`O(1)`],a:1,
+  e:`<code>strlen</code> is <code>O(n)</code> and it is called in the condition on <b>every</b> pass, so the loop is <code>n &times; O(n) = O(n<sup>2</sup>)</code>. Hoisting <code>const int len = strlen(s);</code> makes it O(n). This is the efficiency reason behind the earlier rule.`},
+
+ {q:`What is the order of <code>strcat(dest, src)</code> where <code>dest</code> has length <code>n</code> and <code>src</code> has length <code>m</code>?`,
+  o:[`O(n)`,`O(m)`,`O(n + m)`,`O(n &times; m)`],a:2,
+  e:`<code>strcat</code> first walks to the end of <code>dest</code> (<code>O(n)</code>), then copies all of <code>src</code> (<code>O(m)</code>): <code>O(n + m)</code>.`},
+
+ {q:`Which of these orders is the <b>most</b> efficient?`,
+  o:[`O(n<sup>2</sup>)`,`O(n log n)`,`O(n<sup>3</sup>)`,`O(2<sup>n</sup>)`],a:1,
+  e:`The most efficient algorithm has the <b>lowest</b> order. In the list, <code>O(n log n) &lt; O(n<sup>2</sup>) &lt; O(n<sup>3</sup>) &lt; O(2<sup>n</sup>)</code>, so O(n log n) wins.`},
+
+ {q:`Unless a question says otherwise, "the running time of an algorithm" means the:`,
+  o:[`best case`,`average case`,`worst case`,`typical case`],a:2,
+  e:`By default we are pessimistic and report the <b>worst case</b>, because it is the guarantee that holds for any input. Average-case analysis is harder and only done when asked.`},
+
+ {q:`What is the order?
+<pre class="code"><code class="language-c">for (int i = 0; i &lt; n; ++i) {
+  for (int j = 1; j &lt; n; j *= 2) {
+    printf("*");
+  }
+}</code></pre>`,
+  o:[`O(n<sup>2</sup>)`,`O(n log n)`,`O(n)`,`O(log n)`],a:1,
+  e:`The outer loop runs <code>n</code> times; the inner counter doubles, so it runs <code>log n</code> times. Multiply: <code>O(n log n)</code>.`},
+
+ {q:`What is the order?
+<pre class="code"><code class="language-c">for (int i = 1; i &lt;= n; i *= 2) {
+  printf("*");
+}</code></pre>`,
+  o:[`O(n)`,`O(log n)`,`O(n log n)`,`O(1)`],a:1,
+  e:`<code>i</code> takes 1, 2, 4, 8, &hellip; up to <code>n</code>, which is <code>log n</code> steps: <code>O(log n)</code>. (Note it starts at 1, not 0 — <code>0 * 2</code> would stay 0 forever.)`},
+
+ {q:`Give the order of this function and justify it in one line.
+<pre class="code"><code class="language-c">int count(const int a[], int n) {
+  int c = 0;
+  for (int i = 0; i &lt; n; ++i) {
+    if (a[i] == 0) {
+      c += 1;
+    }
+  }
+  return c;
+}</code></pre>`,
+  ans:`<b>O(n)</b>.`,
+  e:`A single loop over <code>n</code> elements doing constant work per element (a comparison and maybe an increment). The <code>if</code> does not change the order: worst case it runs the body every time, which is still O(1) per pass.`},
+
+ {q:`Give the recurrence relation and closed-form order of this function.
+<pre class="code"><code class="language-c">int f(int n) {
+  if (n &lt;= 1) {
+    return 1;
+  }
+  return f(n - 1) + f(n - 1);
+}</code></pre>`,
+  ans:`<code>T(n) = O(1) + T(n &minus; 1) + T(n &minus; 1)</code>, which is <b>O(2<sup>n</sup>)</b>.`,
+  e:`Constant work plus two calls each on <code>n &minus; 1</code>. Two "subtract a constant" calls double the work per level, giving exponential time. (Computing <code>f(n - 1)</code> once and doubling it would be O(n) instead.)`},
+
+ {q:`Why can binary search run in O(log n) while linear search is O(n)? What does binary search require that linear search does not?`,
+  ans:`Binary search requires the array to be <b>sorted</b>. That lets each comparison with the midpoint rule out half the remaining elements, so the range halves each step (O(log n)). Linear search makes no assumption about order, so it may have to look at every element (O(n)).`,
+  e:`The sortedness is the whole source of the speed-up: without it, ruling out half the array after one comparison would be unjustified. Marks: naming "sorted" and connecting it to halving the search range.`},
+
+ {q:`Simplify to a single Big-O order: <code>T(n) = 5 + 3n + n log n + 2n<sup>2</sup></code>.`,
+  ans:`<b>O(n<sup>2</sup>)</b>.`,
+  e:`Keep the dominant term (<code>2n<sup>2</sup></code>) and drop its coefficient. The hierarchy is 1 &lt; n &lt; n log n &lt; n<sup>2</sup>, so n<sup>2</sup> wins over all the other terms.`},
+
+ {q:`Why do we drop constant coefficients (e.g. treat <code>8n + 7</code> as <code>O(n)</code>)? Mention the formal definition.`,
+  ans:`Because Big-O bounds growth up to a constant multiple: <code>f(n)</code> is <code>O(g(n))</code> if <code>f(n) &le; c &middot; g(n)</code> for all <code>n</code> past some <code>n<sub>0</sub></code>. For <code>8n + 7</code>, choosing <code>c = 9</code> and <code>n<sub>0</sub> = 7</code> gives <code>8n + 7 &le; 9n</code>, so it is <code>O(n)</code>. The constant is absorbed into <code>c</code>.`,
+  e:`The point is that a faster machine only changes the constant, not the order, so the order captures what actually scales. Marks: stating the &le; c &middot; g(n) idea and that constants fold into c.`},
+
+ {q:`State the best-case and worst-case running time of insertion sort, and say which input causes each.`,
+  ans:`Best case <b>O(n)</b>, when the array is already sorted (each element is already in place, so the inner loop stops at once). Worst case <b>O(n<sup>2</sup>)</b>, when the array is reversed (every element slides all the way to the front).`,
+  e:`This is the standard example that best and worst case can differ in order. Marks: both orders plus the matching inputs.`},
+
+ {q:`For an algorithm that processes a list of strings, the size <code>n</code> is ambiguous. Give two reasonable meanings of <code>n</code>.`,
+  ans:`(1) the <b>number of strings</b> in the list, or (2) the <b>total number of characters</b> across all the strings. Either is valid; you must <b>state which</b> you mean when you give the running time.`,
+  e:`The notes make this point explicitly: when <code>n</code> is ambiguous, specify it, or the stated order is meaningless. A third acceptable answer is the length of the longest string.`},
+
+ {q:`Selection sort is O(n<sup>2</sup>) for every input. Derive this from its two nested loops using a summation.`,
+  ans:`The outer loop runs <code>i</code> from 0 to <code>n &minus; 2</code>. For each <code>i</code> the inner loop scans the unsorted region, about <code>n &minus; i &minus; 1</code> elements, with O(1) work each. Summing the inner cost over the outer loop gives <code>(n &minus; 1) + (n &minus; 2) + &hellip; + 1 = n(n &minus; 1)/2</code>, which is <b>O(n<sup>2</sup>)</b>. There is no early exit, so best and worst case are identical.`,
+  e:`Marks: the inner region shrinks as <code>i</code> grows, the triangular sum <code>n(n &minus; 1)/2</code>, and the conclusion O(n<sup>2</sup>) for all inputs. This is the classic "sum of 1..n is quadratic" pattern.`},
+
+ {q:`Write the recurrence relation for this function and give its closed-form order using the exam table.
+<pre class="code"><code class="language-c">int sum_first(int n) {
+  if (n == 0) {
+    return 0;
+  }
+  return n + sum_first(n - 1);
+}</code></pre>`,
+  ans:`<code>T(n) = O(1) + T(n &minus; 1)</code>, which is <b>O(n)</b>.`,
+  e:`Constant work per call (one addition and one comparison), one recursive call with the size reduced by a constant. The table row <code>O(1) + T(n &minus; k)</code> &rarr; O(n). Procedure: (1) non-recursive work is O(1); (2) next call is size <code>n &minus; 1</code>; (3) combine; (4) look it up.`},
+
+ {q:`Rank these orders from most efficient to least efficient: <code>O(n<sup>2</sup>)</code>, <code>O(1)</code>, <code>O(2<sup>n</sup>)</code>, <code>O(n log n)</code>, <code>O(log n)</code>, <code>O(n)</code>, <code>O(n<sup>3</sup>)</code>.`,
+  ans:`<code>O(1) &lt; O(log n) &lt; O(n) &lt; O(n log n) &lt; O(n<sup>2</sup>) &lt; O(n<sup>3</sup>) &lt; O(2<sup>n</sup>)</code> (most efficient first).`,
+  e:`The most efficient algorithm has the <b>lowest</b> order. This is the full hierarchy used in the course — memorize it, because "give the order" and "which is fastest" questions both rely on it.`},
+
+ {q:`You report that your program sorts a billion integers in 9.037 seconds. Give two reasons seconds is a poor unit for comparing algorithms, and say what we count instead.`,
+  ans:`Seconds depend on things outside the algorithm: the exact machine and its speed/RAM, the language, compiler and operating system, the year it was measured, and whether it is CPU time or elapsed time (and the trailing 0.037 is probably not meaningful). Instead we count the number of <b>elementary operations</b> as a function of the data size, written <code>T(n)</code>, and report its Big-O order (by default the worst case).`,
+  e:`Any two of machine / language / OS / year / CPU-vs-elapsed / measurement-accuracy earn the marks, together with "count operations and use Big-O". The order is what stays the same when you change machines.`}
 ];
 
 const PRAC={};
@@ -6416,6 +7347,390 @@ int main(void) {
 </ul>`}
 ];
 
+PRAC.ch6=[
+ {q:`<b>(6 points) Declaration or definition?</b> For each line, say whether it is a <b>declaration</b>, a <b>definition</b>, or <b>both</b>, and in which file it belongs (<code>.h</code> interface or <code>.c</code> implementation).
+<pre class="code"><code class="language-c">(a) int gcd(int a, int b);
+(b) int gcd(int a, int b) { return b == 0 ? a : gcd(b, a % b); }
+(c) extern const int mersenne_count;
+(d) const int mersenne_count = 8;
+(e) static int call_count = 0;
+(f) struct stopwatch;</code></pre>`,
+  s:`<div class="tbl-wrap"><table>
+<tr><th>Line</th><th>Kind</th><th>File</th></tr>
+<tr><td>(a) <code>int gcd(int a, int b);</code></td><td>declaration (prototype)</td><td><code>.h</code> interface</td></tr>
+<tr><td>(b) <code>int gcd(...) { ... }</code></td><td>definition (has a body)</td><td><code>.c</code> implementation</td></tr>
+<tr><td>(c) <code>extern const int mersenne_count;</code></td><td>declaration (no storage)</td><td><code>.h</code> interface</td></tr>
+<tr><td>(d) <code>const int mersenne_count = 8;</code></td><td>definition (storage + value)</td><td><code>.c</code> implementation</td></tr>
+<tr><td>(e) <code>static int call_count = 0;</code></td><td>definition, module scope</td><td><code>.c</code> only (never the <code>.h</code>)</td></tr>
+<tr><td>(f) <code>struct stopwatch;</code></td><td>incomplete declaration (opaque)</td><td><code>.h</code> interface</td></tr>
+</table></div>
+<p>The pattern: anything with a body or an initializer or storage is a <b>definition</b> (appears once, lives in the <code>.c</code>); anything that is "name + type only" is a <b>declaration</b> (may repeat, lives in the <code>.h</code>). A <code>static</code> definition is file-private and must not be advertised in the interface.</p>
+<p><b>Where marks are lost:</b> calling (a) a definition (it ends in a semicolon — no body); putting (e) in the <code>.h</code>; writing a size or value in (c); thinking (f) defines a struct (it has no fields, so it is incomplete/opaque).</p>`},
+
+ {q:`<b>(10 points) Write a complete <code>rational</code> module.</b> It represents a rational number as a numerator and denominator. Provide:
+<ul>
+<li>a <b>transparent</b> <code>struct rational</code> with <code>int</code> fields <code>num</code> and <code>den</code>;</li>
+<li>a provided constant <code>R_HALF</code> equal to 1/2;</li>
+<li><code>void rational_print(const struct rational *r)</code> that prints <code>num/den</code> (no newline);</li>
+<li><code>struct rational rational_add(struct rational a, struct rational b)</code> that returns the sum (you may leave it unreduced).</li>
+</ul>
+Write all three files: <code>rational.h</code>, <code>rational.c</code>, and a test client <code>test-rational.c</code>. Use <code>cs136-trace.h</code> and explicit standard includes, not <code>cs136.h</code>.`,
+  s:`<pre class="code"><code class="language-c">// ===== rational.h  (interface) =====
+#include &lt;stdio.h&gt;
+
+// a rational number num/den
+struct rational {
+  int num;
+  int den;
+};
+
+// R_HALF is the rational 1/2
+extern const struct rational R_HALF;
+
+// rational_print(r) prints r as num/den (no newline)
+// requires: r is a valid pointer
+// effects: produces output
+void rational_print(const struct rational *r);
+
+// rational_add(a, b) returns a + b (not necessarily in lowest terms)
+struct rational rational_add(struct rational a, struct rational b);</code></pre>
+<pre class="code"><code class="language-c">// ===== rational.c  (implementation) =====
+#include &lt;stdio.h&gt;
+#include &lt;assert.h&gt;
+#include "rational.h"
+
+const struct rational R_HALF = {1, 2};
+
+// see rational.h for details
+void rational_print(const struct rational *r) {
+  assert(r != NULL);
+  printf("%d/%d", r-&gt;num, r-&gt;den);
+}
+
+// see rational.h for details
+struct rational rational_add(struct rational a, struct rational b) {
+  struct rational result = {a.num * b.den + b.num * a.den, a.den * b.den};
+  return result;
+}</code></pre>
+<pre class="code"><code class="language-c">// ===== test-rational.c  (test client) =====
+#include &lt;assert.h&gt;
+#include "rational.h"
+
+int main(void) {
+  struct rational third = {1, 3};
+  struct rational sum = rational_add(third, R_HALF);   // 1/3 + 1/2 = 5/6
+  assert(sum.num == 5);
+  assert(sum.den == 6);
+
+  struct rational zero = rational_add(R_HALF, (struct rational){-1, 2});
+  assert(zero.num == 0);          // (2 + -2) / 4
+  assert(zero.den == 4);
+}</code></pre>
+<p><b>Why it is shaped like this.</b> The struct is transparent (full definition in the <code>.h</code>) because the client needs to build rationals. The constant is <b>defined</b> once in the <code>.c</code> and <b>declared</b> with <code>extern</code> (no initializer) in the <code>.h</code>. <code>rational.c</code> includes its own <code>rational.h</code>. The read-only print takes <code>const struct rational *</code>; <code>rational_add</code> passes small structs by value, which is fine. The test client has the only <code>main</code>.</p>
+<p><b>Where marks are lost:</b> putting <code>main</code> in <code>rational.c</code>; writing <code>const struct rational R_HALF = {1, 2};</code> in the <code>.h</code> (that defines it, and including the header twice would define it twice — use <code>extern</code>); forgetting the <code>#include "rational.h"</code> in the implementation; using <code>cs136.h</code>; a <code>rational_print</code> that adds a <code>\\n</code> the spec did not ask for.</p>`},
+
+ {q:`<b>(8 points) Scope and <code>static</code>.</b> A module <code>stats.c</code> keeps a private running total that clients must never touch directly, plus a provided function to add to it and a provided function to read it. (a) Write <code>stats.h</code> and <code>stats.c</code> so that the total has <b>module scope</b>. (b) A classmate instead writes <code>int total = 0;</code> at global scope in <code>stats.c</code> (no <code>static</code>) and <code>main.c</code> also has a global <code>int total;</code>. What goes wrong, and why?`,
+  s:`<pre class="code"><code class="language-c">// ===== stats.h  (interface) =====
+// stats_add(n) adds n to the running total
+// effects: modifies module state
+void stats_add(int n);
+
+// stats_total() returns the current running total
+int stats_total(void);</code></pre>
+<pre class="code"><code class="language-c">// ===== stats.c  (implementation) =====
+#include "stats.h"
+
+static int total = 0;      // module scope: invisible to clients
+
+void stats_add(int n) {
+  total = total + n;
+}
+
+int stats_total(void) {
+  return total;
+}</code></pre>
+<p><b>(a)</b> The variable <code>total</code> is defined <code>static</code>, giving it module scope: it is in memory for the whole run but only <code>stats.c</code> can name it. The interface advertises only the two functions, never the variable, so a client has no way to reach <code>total</code> except through <code>stats_add</code> and <code>stats_total</code> (information hiding → safety).</p>
+<p><b>(b)</b> Without <code>static</code>, <code>total</code> has <b>program scope</b>, meaning it is a single identifier shared across the entire program. <code>main.c</code>'s global <code>int total;</code> then collides with it — the linker reports a duplicate/conflicting definition, and the name is "used up" for everyone. Program-scope globals are global to the whole program; only one file may define a given one. Making it <code>static</code> both protects the data and frees the name <code>total</code> for other files.</p>
+<p><b>Where marks are lost:</b> declaring <code>total</code> in <code>stats.h</code> (defeats the hiding and re-exposes the clash); forgetting that an uninitialized global is still created before <code>main</code>; thinking each file silently gets its own copy (program scope means one shared identifier).</p>`},
+
+ {q:`<b>(6 points) Opaque or transparent?</b> For each situation, say whether the module should use an <b>opaque</b> or a <b>transparent</b> structure, and give the reason in one sentence.
+<br>(a) A <code>posn</code> module whose whole purpose is to let clients build and read 2-D points <code>(x, y)</code>.
+<br>(b) A <code>password_store</code> module that must prevent clients from reading or altering the stored data in any way.
+<br>(c) A module whose author expects to redesign the internal layout several times without breaking any client.`,
+  s:`<p><b>(a) Transparent.</b> The point of the module is for clients to create points and use their coordinates, so the full <code>struct posn { int x; int y; };</code> belongs in the interface. There is nothing to hide.</p>
+<p><b>(b) Opaque.</b> Safety is the requirement: an incomplete declaration <code>struct password_store;</code> means the client can only hold a pointer and must go through the interface, so it cannot read or tamper with the fields.</p>
+<p><b>(c) Opaque.</b> Flexibility is the requirement: if the client cannot see the fields, it cannot depend on them, so the author may change the internal layout freely as long as the interface behaviour stays the same.</p>
+<p><b>The rule:</b> transparent when the client is <i>meant</i> to build and read the data; opaque when you want safety (no tampering) or flexibility (free to redesign). Remember that opaque structures need create/destroy functions and therefore dynamic memory, which this course covers later.</p>`},
+
+ {q:`<b>(6 points) Name that ADT.</b> For each use, name the collection ADT that fits best and justify it in a few words.
+<br>(a) A text editor's "undo": the most recent change is undone first.
+<br>(b) A printer that serves documents in the order they were submitted.
+<br>(c) A phone book mapping each unique name to a number.
+<br>(d) Tracking which unique course codes a student has taken, order irrelevant, with a "have they taken X?" query.`,
+  s:`<p><b>(a) Stack</b> (LIFO). The last change pushed is the first popped — exactly "undo". Operations: <code>push</code>, <code>pop</code>, <code>top</code>, <code>is_empty</code>.</p>
+<p><b>(b) Queue</b> (FIFO). Documents leave the front in the order they joined the back. Operations: <code>add_back</code>, <code>remove_front</code>, <code>front</code>, <code>is_empty</code>.</p>
+<p><b>(c) Dictionary</b> (map). Unique keys (names) each map to a value (number). Operations: <code>lookup</code>, <code>insert</code>, <code>remove</code>.</p>
+<p><b>(d) Set</b>. Unordered, unique items with a membership test. Operations: <code>add</code>, <code>remove</code>, <code>member</code>, <code>length</code>.</p>
+<p><b>Where marks are lost:</b> confusing stack and queue (LIFO vs FIFO is the whole distinction); calling (c) a set (it has values attached, so it is a dictionary); calling (d) a sequence (position matters for a sequence; here it does not).</p>`},
+
+ {q:`<b>(7 points) Write a test client.</b> You are given this interface. Write <code>test-intset.c</code>: a complete test client (with <code>main</code>) that uses <code>assert</code> to check the functions, including the empty case and a duplicate add.
+<pre class="code"><code class="language-c">// intset.h
+#include &lt;stdbool.h&gt;
+
+struct intset {
+  int len;
+  int data[100];
+};
+
+void intset_init(struct intset *s);               // empties the set
+void intset_add(int v, struct intset *s);         // adds v if not already present
+bool intset_member(int v, const struct intset *s);
+int  intset_size(const struct intset *s);</code></pre>`,
+  s:`<pre class="code"><code class="language-c">// test-intset.c
+#include &lt;assert.h&gt;
+#include &lt;stdbool.h&gt;
+#include "intset.h"
+
+int main(void) {
+  struct intset s;
+  intset_init(&amp;s);
+
+  // empty case
+  assert(intset_size(&amp;s) == 0);
+  assert(!intset_member(5, &amp;s));
+
+  // add two distinct values
+  intset_add(5, &amp;s);
+  intset_add(8, &amp;s);
+  assert(intset_member(5, &amp;s));
+  assert(intset_member(8, &amp;s));
+  assert(!intset_member(99, &amp;s));
+  assert(intset_size(&amp;s) == 2);
+
+  // duplicate add must not grow the set
+  intset_add(5, &amp;s);
+  assert(intset_size(&amp;s) == 2);
+  assert(intset_member(5, &amp;s));
+}</code></pre>
+<p><b>Why it is shaped like this.</b> The client includes <code>intset.h</code> (and <code>&lt;assert.h&gt;</code>, <code>&lt;stdbool.h&gt;</code> for the tools it uses) and has the only <code>main</code>. It defines a <code>struct intset</code> directly because the struct is transparent, calls <code>intset_init</code> first, and passes <code>&amp;s</code> everywhere a pointer is expected. Each test compares against an expected value; the two cases the spec stresses — empty, and a duplicate add — are both exercised.</p>
+<p><b>Where marks are lost:</b> putting these tests in <code>intset.c</code> instead of a separate client; forgetting <code>intset_init</code> (so <code>len</code> is garbage); passing <code>s</code> instead of <code>&amp;s</code>; testing only non-empty cases; asserting a call with no comparison (<code>intset_member(5, &amp;s);</code> on its own checks nothing).</p>`},
+
+ {q:`<b>(7 points) Find the module mistakes.</b> This two-file module is meant to provide a running maximum. It contains <b>six</b> distinct errors (module-structure and CS 136 errors). Give the file, the problem, and the fix for each.
+<pre class="mem"> // maxer.h                              // maxer.c
+ 1  struct maxer {                        1  #include &lt;stdbool.h&gt;
+ 2    int count;                          2  int maxer_current(struct maxer *m) {
+ 3    int best;                           3    return m-&gt;best;
+ 4  };                                    4  }
+ 5  int maxer_current(struct maxer m);    5  void maxer_add(int v, struct maxer *m){
+ 6                                        6    if (v &gt; m-&gt;best) { m-&gt;best = v; }
+ 7  static void maxer_add(int, struct     7    m-&gt;count = m-&gt;count + 1;
+ 8                        maxer *m);      8  }
+ 9                                        9  int main(void) { return 0; }</pre>`,
+  s:`<ol>
+<li><b><code>maxer.h</code> line 5:</b> <code>maxer_current</code> takes <code>struct maxer m</code> (by value) but the implementation takes <code>struct maxer *m</code> (by pointer). The declaration must match the definition: <code>int maxer_current(const struct maxer *m);</code> (and it only reads, so <code>const</code>).</li>
+<li><b><code>maxer.h</code> lines 7-8:</b> <code>maxer_add</code> is declared <code>static</code> in the interface. A provided function must have program scope, and <code>static</code> hides it from clients — drop <code>static</code> here (and in the implementation it is not <code>static</code> either). Also give the parameter a name: <code>void maxer_add(int v, struct maxer *m);</code></li>
+<li><b><code>maxer.c</code> missing include:</b> the implementation never does <code>#include "maxer.h"</code>, so the compiler cannot check the definitions against the declarations. Add it at the top (good style and required to see <code>struct maxer</code>).</li>
+<li><b><code>maxer.c</code> line 2:</b> <code>maxer_current</code> is defined as taking <code>struct maxer *m</code> but should match the corrected header: <code>int maxer_current(const struct maxer *m)</code>, with <code>assert(m != NULL);</code> as the first line.</li>
+<li><b><code>maxer.c</code> line 9:</b> a module must not contain <code>main</code>. Delete it; put any tests in a separate test client.</li>
+<li><b>No <code>maxer_init</code>:</b> nothing sets <code>count</code> to 0 and <code>best</code> to a sensible start, so a fresh <code>struct maxer</code> holds garbage. Provide and declare <code>void maxer_init(struct maxer *m)</code> that initializes the fields (e.g. <code>count = 0</code>, and track emptiness so the first <code>maxer_add</code> always wins).</li>
+</ol>
+<p><b>Corrected shape</b></p>
+<pre class="code"><code class="language-c">// maxer.h
+struct maxer {
+  int count;
+  int best;
+  int seen;    // 0 until the first value, so best is not compared to garbage
+};
+void maxer_init(struct maxer *m);
+void maxer_add(int v, struct maxer *m);
+int  maxer_current(const struct maxer *m);   // requires: at least one value added</code></pre>
+<pre class="code"><code class="language-c">// maxer.c
+#include &lt;assert.h&gt;
+#include "maxer.h"
+
+void maxer_init(struct maxer *m) {
+  assert(m != NULL);
+  m-&gt;count = 0;
+  m-&gt;seen = 0;
+  m-&gt;best = 0;
+}
+
+void maxer_add(int v, struct maxer *m) {
+  assert(m != NULL);
+  if (m-&gt;seen == 0 || v &gt; m-&gt;best) {
+    m-&gt;best = v;
+  }
+  m-&gt;seen = 1;
+  m-&gt;count = m-&gt;count + 1;
+}
+
+int maxer_current(const struct maxer *m) {
+  assert(m != NULL);
+  assert(m-&gt;seen == 1);
+  return m-&gt;best;
+}</code></pre>
+<p>1 mark per error found with a correct fix. The two biggest ideas: a declaration must match its definition exactly, and a module never contains <code>main</code>.</p>`}
+];
+
+PRAC.ch7=[
+ {q:`<b>Analyze iterative code.</b> Give the order of this function in Big-O, and justify it loop by loop.
+<pre class="code"><code class="language-c">void report(const int a[], int n) {
+  for (int i = 0; i &lt; n; ++i) {        // block 1
+    printf("%d\\n", a[i]);
+  }
+  for (int i = 0; i &lt; n; ++i) {        // block 2
+    for (int j = i; j &lt; n; ++j) {
+      printf("*");
+    }
+  }
+}</code></pre>`,
+  s:`<b>O(n<sup>2</sup>)</b>.
+<p>Block 1 is a single loop over <code>n</code> elements with O(1) work per pass: <b>O(n)</b>.</p>
+<p>Block 2 is a nested loop. The inner loop runs from <code>j = i</code> to <code>n &minus; 1</code>, which is <code>n &minus; i</code> times. Summing over the outer loop: <code>n + (n &minus; 1) + &hellip; + 1 = n(n + 1)/2</code>, which is <b>O(n<sup>2</sup>)</b>.</p>
+<p>The two blocks run one after another, so we <b>add</b>: <code>O(n) + O(n<sup>2</sup>) = O(n<sup>2</sup>)</code>. The slower block wins.</p>
+<p><b>Where marks are lost:</b> calling block 2 <code>O(n<sup>2</sup>)</code> but then multiplying by block 1 to get <code>O(n<sup>3</sup>)</code> — sequential blocks add, they do not multiply; forgetting that a half-triangle (<code>j = i</code>) is still <code>O(n<sup>2</sup>)</code>.</p>`},
+
+ {q:`<b>Analyze recursive code.</b> Write the recurrence relation for <code>T(n)</code>, then use the exam table to give the closed-form order.
+<pre class="code"><code class="language-c">int layer(const int a[], int n) {
+  if (n == 0) {
+    return 0;
+  }
+  int s = 0;
+  for (int i = 0; i &lt; n; ++i) {        // scans n elements
+    s += a[i];
+  }
+  return s + layer(a, n - 1);          // one call on n - 1
+}</code></pre>`,
+  s:`<p><b>Step 1 — order excluding recursion:</b> the <code>for</code> loop scans <code>n</code> elements, so the non-recursive work is <b>O(n)</b>.</p>
+<p><b>Step 2 — size of the next call:</b> <code>layer(a, n - 1)</code>, so the size shrinks by a constant (1).</p>
+<p><b>Step 3 — recurrence:</b> <code>T(n) = O(n) + T(n &minus; 1)</code>.</p>
+<p><b>Step 4 — table lookup:</b> "linear work each call, shrink by a constant" gives <b>O(n<sup>2</sup>)</b>.</p>
+<p>Intuition check: the loop does <code>n</code>, then <code>n &minus; 1</code>, then <code>n &minus; 2</code>, &hellip; work, and <code>n + (n &minus; 1) + &hellip; + 1 = O(n<sup>2</sup>)</code>.</p>
+<p><b>Where marks are lost:</b> reading the single recursive call as O(log n) (that only happens when the size is <b>divided</b>, not decremented); forgetting the O(n) loop and answering O(n).</p>`},
+
+ {q:`<b>Write and analyze binary search.</b> Write <code>int binary_search(int target, const int a[], int len)</code> that returns the index of <code>target</code> in the sorted array <code>a</code>, or <code>-1</code> if it is absent. State its running time and say why it beats linear search.`,
+  s:`<pre class="code"><code class="language-c">// binary_search(target, a, len) returns an index i with a[i] == target,
+//   or -1 if target is not in a
+// requires: a is sorted in non-decreasing order [not asserted]
+//           len &gt;= 0
+// time: O(log n), where n is len
+int binary_search(int target, const int a[], int len) {
+  assert(len &gt;= 0);
+  int left = 0;
+  int right = len - 1;
+  while (left &lt;= right) {
+    int mid = (left + right) / 2;
+    if (a[mid] == target) {
+      return mid;
+    } else if (a[mid] &gt; target) {
+      right = mid - 1;
+    } else {
+      left = mid + 1;
+    }
+  }
+  return -1;
+}</code></pre>
+<p><b>Running time: O(log n).</b> Each iteration throws away half of the remaining range (everything left of <code>mid</code> or everything right of it), so the range <code>right &minus; left</code> halves each pass. Halving <code>n</code> down to 1 takes about <code>log n</code> steps, and each step is O(1).</p>
+<p><b>Why it beats linear search:</b> linear search is O(n) because it may inspect every element. Binary search can discard half the array after a single comparison, but <b>only because the array is sorted</b> — the midpoint value tells you which half the target must be in. On an unsorted array you cannot do this.</p>
+<p><b>Where marks are lost:</b> <code>while (left &lt; right)</code> (misses the one-element case); updating <code>right = mid</code> or <code>left = mid</code> instead of <code>mid &minus; 1</code> / <code>mid + 1</code> (can loop forever); claiming O(log n) without the sorted requirement; no <code>time:</code> line in the contract.</p>`},
+
+ {q:`<b>Write and analyze selection sort.</b> Using the given <code>swap</code>, write <code>void selection_sort(int a[], int len)</code> that sorts <code>a</code> into non-decreasing order, and state its best-case and worst-case running time.
+<pre class="code"><code class="language-c">void swap(int *a, int *b) {
+  int tmp = *a;
+  *a = *b;
+  *b = tmp;
+}</code></pre>`,
+  s:`<pre class="code"><code class="language-c">// selection_sort(a, len) sorts the first len elements of a into
+//   non-decreasing order
+// requires: a has at least len elements [not asserted]
+//           len &gt;= 0
+// effects: modifies a
+// time: O(n^2), where n is len
+void selection_sort(int a[], int len) {
+  assert(len &gt;= 0);
+  for (int i = 0; i &lt; len - 1; ++i) {
+    int index_smallest = i;
+    for (int j = i + 1; j &lt; len; ++j) {
+      if (a[j] &lt; a[index_smallest]) {
+        index_smallest = j;
+      }
+    }
+    swap(&amp;a[i], &amp;a[index_smallest]);
+  }
+}</code></pre>
+<p><b>Best case and worst case are both O(n<sup>2</sup>).</b> The inner loop always scans the entire unsorted region (<code>j = i + 1</code> to <code>len &minus; 1</code>) to find the smallest element — there is no condition that can stop it early, whatever the data looks like. The summation is <code>&sum;(n &minus; i &minus; 1)</code> for <code>i</code> from 0 to <code>n &minus; 2</code>, which is <code>O(n<sup>2</sup>)</code>.</p>
+<p>This is the key difference from insertion sort, whose inner loop <b>can</b> stop early (O(n) best case on sorted input). Selection sort cannot, so it has no good case.</p>
+<p><b>Where marks are lost:</b> outer loop to <code>len</code> instead of <code>len &minus; 1</code> (harmless but off by one in the analysis); resetting <code>index_smallest</code> inside the inner loop; passing <code>a[i]</code> instead of <code>&amp;a[i]</code> to <code>swap</code>; answering O(n) for the best case (that is insertion sort).</p>`},
+
+ {q:`<b>The <code>strlen</code> trap.</b> Here are two versions of a function that counts how many times a character <code>c</code> appears in a string. Give the order of each, and explain the difference.
+<pre class="code"><code class="language-c">// version 1
+int count_char_1(const char *s, char c) {
+  int count = 0;
+  for (int i = 0; i &lt; strlen(s); ++i) {
+    if (s[i] == c) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+// version 2
+int count_char_2(const char *s, char c) {
+  int count = 0;
+  int len = strlen(s);
+  for (int i = 0; i &lt; len; ++i) {
+    if (s[i] == c) {
+      count += 1;
+    }
+  }
+  return count;
+}</code></pre>`,
+  s:`<p><b>Version 1 is O(n<sup>2</sup>); version 2 is O(n)</b>, where <code>n</code> is the length of <code>s</code>.</p>
+<p>The only difference is <b>where <code>strlen</code> is called</b>. <code>strlen</code> itself is <code>O(n)</code> because it walks the string to the <code>'\\0'</code>.</p>
+<ul>
+<li>In <b>version 1</b>, <code>strlen(s)</code> is in the loop <b>condition</b>, so it is re-evaluated on every one of the <code>n</code> passes: <code>n &times; O(n) = O(n<sup>2</sup>)</code>.</li>
+<li>In <b>version 2</b>, <code>strlen(s)</code> is called <b>once</b> before the loop and stored in <code>len</code>. The loop is then <code>n</code> passes of O(1): <code>O(n)</code>. The single <code>strlen</code> adds another O(n), and <code>O(n) + O(n) = O(n)</code>.</li>
+</ul>
+<p>This is the efficiency reason behind the style rule from Chapter 5: <b>never put <code>strlen</code> in a loop condition</b>. Looping with <code>while (s[i] != '\\0')</code> instead also avoids it and is O(n).</p>
+<p><b>Where marks are lost:</b> saying both are O(n) (missing that a function call in the condition runs every pass); thinking the <code>if</code> inside changes the order (it does not — it is O(1) per pass either way).</p>`},
+
+ {q:`<b>Maximum subarray orders.</b> The maximum-subarray problem has four well-known solutions. State the order of each, from the description.
+<br>(a) Solution A: for every start <code>i</code> and every end <code>j</code>, add up the elements from <code>i</code> to <code>j</code> in an inner loop.
+<br>(b) Solution B: for every start <code>i</code>, keep a running sum as you extend the end <code>j</code>.
+<br>(c) Solution C: divide and conquer — best subarray on the left half, on the right half, and crossing the middle.
+<br>(d) Solution D: one pass, tracking the best sum ending at the current element and the best sum seen so far.`,
+  s:`<ul>
+<li><b>(a) O(n<sup>3</sup>)</b>: three nested loops — start, end, and the inner re-summation of the range. <code>&sum;&sum;&sum; O(1)</code> over three indices.</li>
+<li><b>(b) O(n<sup>2</sup>)</b>: two nested loops. Keeping a running sum removes the innermost loop, dropping one factor of <code>n</code>.</li>
+<li><b>(c) O(n log n)</b>: the recurrence is <code>T(n) = O(n) + 2T(n/2)</code> (two half-size calls plus an O(n) scan for the crossing sum), which the table maps to O(n log n).</li>
+<li><b>(d) O(n)</b>: a single pass with constant work per element.</li>
+</ul>
+<p>The lesson: the data and the machine never change, only the <b>algorithm</b> does, and that alone takes the order from O(n<sup>3</sup>) down to O(n). Solution D, for reference:</p>
+<pre class="code"><code class="language-c">int max_subarray(const int a[], int len) {
+  int maxsofar = 0;
+  int maxendhere = 0;
+  for (int i = 0; i &lt; len; ++i) {
+    maxendhere = max(maxendhere + a[i], 0);
+    maxsofar = max(maxsofar, maxendhere);
+  }
+  return maxsofar;
+}</code></pre>
+<p><b>Where marks are lost:</b> calling C "O(n)" because it is "one divide" — it makes two recursive calls, so it is O(n log n), not O(log n) or O(n).</p>`},
+
+ {q:`<b>Order arithmetic and comparison.</b>
+<br>(a) Simplify each to a single Big-O: &nbsp; (i) <code>7 + 4n</code> &nbsp; (ii) <code>n log n + n<sup>2</sup></code> &nbsp; (iii) <code>3n<sup>2</sup> + 5n<sup>3</sup> + 1000</code> &nbsp; (iv) <code>2<sup>n</sup> + n<sup>5</sup></code>.
+<br>(b) Algorithm P runs in <code>T(n) = 100n</code> and algorithm Q in <code>T(n) = 2n<sup>2</sup></code>. Which has the better order, and is it always faster in practice?`,
+  s:`<p><b>(a)</b></p>
+<ul>
+<li>(i) <code>7 + 4n</code> &rarr; <b>O(n)</b>.</li>
+<li>(ii) <code>n log n + n<sup>2</sup></code> &rarr; <b>O(n<sup>2</sup>)</b> (n<sup>2</sup> dominates n log n).</li>
+<li>(iii) <code>3n<sup>2</sup> + 5n<sup>3</sup> + 1000</code> &rarr; <b>O(n<sup>3</sup>)</b>.</li>
+<li>(iv) <code>2<sup>n</sup> + n<sup>5</sup></code> &rarr; <b>O(2<sup>n</sup>)</b> (exponential beats any polynomial).</li>
+</ul>
+<p><b>(b)</b> P is <code>O(n)</code> and Q is <code>O(n<sup>2</sup>)</code>, so <b>P has the better (lower) order</b> and wins for large <code>n</code>. But order ignores constants: for small <code>n</code>, <code>100n</code> can exceed <code>2n<sup>2</sup></code> (they are equal at <code>n = 50</code>; below that Q is actually faster). Big-O describes behaviour as <code>n</code> grows large, not which is faster on every input.</p>
+<p><b>Where marks are lost:</b> keeping coefficients or lower terms in the order; claiming the lower-order algorithm is faster for <em>all</em> inputs (only for large <code>n</code>).</p>`}
+];
+
 const MIDTERMS={};
 MIDTERMS.mid1=[
  {t:`Question 1 · 12 marks · Fill in the blanks (1 mark each)`,
@@ -7997,7 +9312,7 @@ main:
 
 /* ---------- build quizzes + practice into the DOM ---------- */
 function buildAll(){
-  ['ch1','ch2','ch3','ch4','ch5'].forEach(ch=>{
+  ['ch1','ch2','ch3','ch4','ch5','ch6','ch7'].forEach(ch=>{
     const qc=document.getElementById('quiz-'+ch);
     if(!qc||!QUIZ[ch])return;
     QUIZ[ch].forEach((item,qi)=>{
